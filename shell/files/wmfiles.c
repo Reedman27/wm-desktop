@@ -99,7 +99,8 @@ static int load(Column *c, const char *path) {
 }
 
 static void entry_path(const Column *c, int i, char *out, size_t n) {
-    snprintf(out, n, "%s/%s", strcmp(c->path, "/") ? c->path : "", c->e[i].name);
+    int r = snprintf(out, n, "%s/%s", strcmp(c->path, "/") ? c->path : "", c->e[i].name);
+    if (r < 0 || (size_t)r >= n) out[0] = 0;   /* would not fit: return an empty path, never a cut-off one */
 }
 
 static void select_row(int ci, int row) {
