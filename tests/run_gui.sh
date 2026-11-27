@@ -127,6 +127,19 @@ HW=$($P find WMNotify | cut -d' ' -f1); $P enter $HW; sleep 2.5
 $P leave $HW; sleep 3.5
 [ "$($P find WMNotify | wc -l)" -eq 0 ] || fail "popup did not expire after the pointer left"
 
+# the same notification sent twice in a row (portal + direct, Electron apps) shows once, with the same id
+# (sent in parallel: one gdbus start-up can take seconds on a slow machine, real duplicates arrive milliseconds apart)
+$NB.Notify dup "uint32 0" "" Twice "same body" "@as []" "@a{sv} {}" "int32 120000" > "$T/d1" & G1=$!
+$NB.Notify dup "uint32 0" "" Twice "same body" "@as []" "@a{sv} {}" "int32 120000" > "$T/d2" & G2=$!
+wait $G1 $G2
+sleep 0.3; $P find WMNotify > "$T/dfind"; [ "$(wc -l < "$T/dfind")" -eq 1 ] || fail "a duplicate notification made a second popup: $(cat "$T/dfind")"
+cmp -s "$T/d1" "$T/d2" || fail "the duplicate did not get the first id back ($(cat "$T/d1") vs $(cat "$T/d2"))"
+grep -q "	duplicate	.*Twice" "$T/notify-history" || fail "duplicate not recorded in the history"
+$NB.Notify dup "uint32 0" "" Twice "other body" "@as []" "@a{sv} {}" "int32 120000" >/dev/null
+sleep 0.3; [ "$($P find WMNotify | wc -l)" -eq 2 ] || fail "a different body must get its own popup"
+for w in $($P find WMNotify | cut -d' ' -f1); do $P click $w 20 10; done
+sleep 0.3; [ "$($P find WMNotify | wc -l)" -eq 0 ] || fail "duplicate test cleanup: $($P find WMNotify)"
+
 # do-not-disturb and per-app rules: nothing pops up, everything is kept in the history; critical still shows
 printf 'notify_dnd = on\n' > "$WMCONFIG_FILE"
 $NB.Notify chatty "uint32 0" "" "While DND" "quiet" "@as []" "@a{sv} {}" "int32 60000" | grep -q 'uint32' || fail "Notify during DND must still return an id"

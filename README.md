@@ -101,7 +101,10 @@ signals). Pop-ups stack in a corner; click the body to dismiss (or invoke the `d
 invoke it. `critical` ones never expire. They are drawn like a Window Maker menu: a title bar with the summary, the
 body underneath, with the app's icon, antialiased UTF-8 text (`<b>`, `<i>`, `<u>` and `<a>` in the body are rendered, other tags dropped) and a progress
 bar for `value`; critical ones use the highlight colours. Icons come from the hint, else the app's registry icon.
-Hovering a pop-up pauses its timeout; it closes 2 s after the pointer leaves.
+Hovering a pop-up pauses its timeout; it closes 2 s after the pointer leaves. An identical notification that arrives
+again within 3 s (some apps send each event twice, e.g. directly and through the portal) refreshes the pop-up already
+showing instead of stacking a copy. Only one wmnotify runs per session bus; a second one exits and names the process
+that owns the notification service (`wmnotify: another notification daemon is running: dunst (pid 1234)`).
 Settings (`wmsettings set`, applied to the next notification): `notify_corner` (top-right, top-left, bottom-right,
 bottom-left), `notify_timeout` (ms, default 5000), `notify_dnd on` (do not disturb: nothing pops up, critical ones
 still do), `notify_mute "app1,app2"` (those apps never pop up; names are case-insensitive) and
@@ -262,7 +265,7 @@ Everything else consumes this; nothing else scans application directories.
 
 ## Verification status (honest)
 - `make check` passes, also under `make sanitize` (ASan + UBSan): 93 WMApps, 41 WMIcons, 83 WMTheme and 57 file-operation unit checks (the last suite runs twice, once with `renameat2` and once with the fallback), shell suites (including `wmdock apply-icons` on a scratch `WMAKER_USER_ROOT`), dock window matching against a fake EWMH window manager, GUI tests, and the `wmmediakeys` suite.
-- **GUI tests** (`tests/run_gui.sh`) run `wmnotify` and `wmfiles` under Xvfb with a private D-Bus session bus (no window manager), send real notifications through `gdbus`, and read pixels back with `tests/xprobe.c` to prove the title bar, body, selection and text are drawn in the colours of a fixture theme file and that changing the file changes the next draw. They also cover gradient rendering, live restyling, replace-id, close, expiry, critical urgency, click-to-dismiss, the single-instance guard, `wmfiles` double-click opening and its trash/new folder/rename/copy/cut/paste keys. They SKIP when Xvfb, dbus-daemon, gdbus or a built `wmnotify` is missing.
+- **GUI tests** (`tests/run_gui.sh`) run `wmnotify` and `wmfiles` under Xvfb with a private D-Bus session bus (no window manager), send real notifications through `gdbus`, and read pixels back with `tests/xprobe.c` to prove the title bar, body, selection and text are drawn in the colours of a fixture theme file and that changing the file changes the next draw. They also cover gradient rendering, live restyling, replace-id, duplicate suppression, close, expiry, critical urgency, click-to-dismiss, the single-instance guard, `wmfiles` double-click opening and its trash/new folder/rename/copy/cut/paste keys. They SKIP when Xvfb, dbus-daemon, gdbus or a built `wmnotify` is missing.
 - **wmmediakeys tests** (`tests/run_mediakeys.sh`) replace `wpctl`, `pactl`, `playerctl`, `mpc`, `brightnessctl` and `/sys/class/backlight`
   with fakes, then check every action (steps, the volume cap, unmute on volume-up, never-black brightness, backend fallback,
   named players, launcher settings, settings validation), and under Xvfb: the display's colours against a fixture theme, the

@@ -14,7 +14,11 @@ Supported: icons (the \fBimage-path\fR hint, the icon name, or the application's
 (\fBActionInvoked\fR, \fBNotificationClosed\fR), \fBurgency\fR, \fBvalue\fR (progress bar), replacing by id, and the
 markup tags <b>, <i>, <u> and <a> in the body (other tags are dropped). Hovering a pop-up pauses its timeout.
 Clicking the body dismisses it, or invokes the "default" action if the sender offered one. At most eight are shown.
-Only one notification daemon can run; a second instance exits with status 1.
+A notification identical to one already showing (same application, summary and body, arriving within 3 seconds, no
+replaces-id) refreshes that pop-up and gets its id back instead of showing a second copy; some applications send
+each event twice. It is recorded in the history as "duplicate".
+Only one notification daemon can run; a second instance exits with status 1 and names the process that owns the
+name.
 .SH SETTINGS
 Set with \fBwmsettings set\fR; they apply to the next notification.
 .TP

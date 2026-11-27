@@ -33,7 +33,7 @@
 
 typedef struct { char key[64], label[96]; int x, y, w, h; } Action;
 typedef struct {
-    unsigned id; Window win; int w, h; long long expire;
+    unsigned id; Window win; int w, h; long long expire, born;
     char app[64], summary[256], body[2048], icon[1024], entry[128];
     int urgency, value, nact, hover, inside;
     Action act[MAXACT];
@@ -332,7 +332,27 @@ static int in_list(const char *list, const char *app, long *val) {
 }
 static int is_dnd(void) { const char *v = wmconfig_get("notify_dnd", "off"); return !strcmp(v, "on") || !strcmp(v, "1") || !strcmp(v, "yes"); }
 
+/* A popup already showing the same app, summary and body that arrived within the last few seconds.
+ * Some clients send one event twice (directly and through xdg-desktop-portal, or once per open window);
+ * the copy refreshes the existing popup instead of stacking a second, identical one. */
+#define DUP_MS 3000
+static Note *duplicate_of(const Req *q) {
+    if (q->replaces) return NULL;
+    char su[256], bo[2048];
+    snprintf(su, sizeof su, "%s", q->summary); snprintf(bo, sizeof bo, "%s", q->body);
+    strip_markup(su, 0); strip_markup(bo, 1);
+    long long t = now_ms();
+    for (int i = nn - 1; i >= 0; i--)
+        if (t - notes[i].born < DUP_MS && !strcmp(notes[i].app, q->app) && !strcmp(notes[i].summary, su) && !strcmp(notes[i].body, bo)) return &notes[i];
+    return NULL;
+}
+
 static unsigned add_or_replace(const Req *q) {
+    Note *dup = duplicate_of(q);
+    if (dup) {                                                              /* same id back, so the client's own replace/close still work */
+        Req r = *q; r.replaces = dup->id;
+        unsigned id = add_or_replace_shown(&r); history_log(q, id, "duplicate"); return id;
+    }
     int replacing = 0; for (int i = 0; i < nn; i++) if (q->replaces && notes[i].id == q->replaces) replacing = 1;
     if (!replacing && q->urgency != 2 && (is_dnd() || (q->app[0] && in_list(wmconfig_get("notify_mute", ""), q->app, NULL)))) {
         unsigned id = q->replaces ? q->replaces : next_id++;                  /* kept quiet: history only, critical ones always show */
@@ -347,7 +367,7 @@ static unsigned add_or_replace_shown(const Req *q) {
     for (int i = 0; i < nn; i++) if (q->replaces && notes[i].id == q->replaces) n = &notes[i];
     if (!n) {
         if (nn == MAXN) close_note(notes[0].id, 4);
-        n = &notes[nn++]; memset(n, 0, sizeof *n); n->id = next_id++;
+        n = &notes[nn++]; memset(n, 0, sizeof *n); n->id = next_id++; n->born = now_ms();
         XSetWindowAttributes a; a.override_redirect = True; a.event_mask = ButtonPressMask | ExposureMask | PointerMotionMask | LeaveWindowMask | EnterWindowMask; a.background_pixel = th.face;
         n->win = XCreateWindow(dpy, DefaultRootWindow(dpy), 0, 0, 340, 40, 0, CopyFromParent, InputOutput, CopyFromParent, CWOverrideRedirect | CWEventMask | CWBackPixel, &a);
         XClassHint ch = { "wmnotify", "WMNotify" }; XSetClassHint(dpy, n->win, &ch); XStoreName(dpy, n->win, "wmnotify");
@@ -462,6 +482,26 @@ static void x_event(XEvent *ev) {
     }
 }
 
+/* say which process already owns org.freedesktop.Notifications, so a second daemon is easy to find */
+static void report_owner(void) {
+    char name[64] = "", comm[64] = "";
+    unsigned pid = 0;
+    DBusMessage *m = dbus_message_new_method_call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetConnectionUnixProcessID");
+    const char *bn = BUS_NAME;
+    if (m && dbus_message_append_args(m, DBUS_TYPE_STRING, &bn, DBUS_TYPE_INVALID)) {
+        DBusMessage *r = dbus_connection_send_with_reply_and_block(conn, m, 1000, NULL);
+        dbus_uint32_t p = 0;
+        if (r && dbus_message_get_args(r, NULL, DBUS_TYPE_UINT32, &p, DBUS_TYPE_INVALID)) pid = p;
+        if (r) dbus_message_unref(r);
+    }
+    if (m) dbus_message_unref(m);
+    if (pid) {
+        snprintf(name, sizeof name, "/proc/%u/comm", pid);
+        FILE *f = fopen(name, "r"); if (f) { if (fgets(comm, sizeof comm, f)) comm[strcspn(comm, "\n")] = 0; fclose(f); }
+        fprintf(stderr, "wmnotify: another notification daemon is running: %s (pid %u)\n", comm[0] ? comm : "?", pid);
+    } else fputs("wmnotify: another notification daemon is running\n", stderr);
+}
+
 int main(void) {
     dpy = XOpenDisplay(NULL); if (!dpy) { fputs("wmnotify: cannot open display\n", stderr); return 1; }
     XSetErrorHandler(x_error);
@@ -472,7 +512,7 @@ int main(void) {
     conn = dbus_bus_get(DBUS_BUS_SESSION, &err);
     if (!conn) { fprintf(stderr, "wmnotify: no session bus: %s\n", err.message); return 1; }
     int r = dbus_bus_request_name(conn, BUS_NAME, DBUS_NAME_FLAG_DO_NOT_QUEUE, &err);
-    if (r != DBUS_REQUEST_NAME_REPLY_PRIMARY_OWNER) { fputs("wmnotify: another notification daemon is running\n", stderr); return 1; }
+    if (r != DBUS_REQUEST_NAME_REPLY_PRIMARY_OWNER) { report_owner(); return 1; }
     int dfd; if (!dbus_connection_get_unix_fd(conn, &dfd)) { fputs("wmnotify: no bus fd\n", stderr); return 1; }
     for (;;) {
         long long next = 0;
