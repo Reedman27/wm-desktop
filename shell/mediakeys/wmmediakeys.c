@@ -149,7 +149,7 @@ static int spawn(char *const argv[]) {
 /* ---------------------------------------------------------------- what the display shows */
 typedef struct { char title[160], text[256], num[16]; int pct, dim, show; } Osd;   /* pct < 0: no bar; num: shown beside the bar instead of "pct%" */
 static void osd_set(Osd *o, const char *title, const char *text, int pct, int dim) {
-    snprintf(o->title, sizeof o->title, "%s", title); snprintf(o->text, sizeof o->text, "%s", text ? text : "");
+    snprintf(o->title, sizeof o->title, "%.159s", title); snprintf(o->text, sizeof o->text, "%.255s", text ? text : "");   /* long ones are cut, as drawn */
     o->pct = pct; o->dim = dim; o->show = 1; o->num[0] = 0;
 }
 
