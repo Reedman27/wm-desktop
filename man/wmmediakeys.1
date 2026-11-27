@@ -1,0 +1,99 @@
+.TH WMMEDIAKEYS 1 "wm-desktop" "wm-desktop" "User Commands"
+.SH NAME
+wmmediakeys \- multimedia keys for Window Maker, with an on-screen display in your theme
+.SH SYNOPSIS
+.B wmmediakeys
+[\-\-replace] [\-v]
+.br
+.B wmmediakeys
+.I action
+.br
+.B wmmediakeys status
+|
+.B keys
+.SH DESCRIPTION
+Window Maker does nothing with the volume, media, brightness and launcher keys found on most keyboards and
+laptops. Run without arguments, \fBwmmediakeys\fR grabs those keys on the root window and acts on them, and shows
+a small display drawn like a Window Maker menu: title bar in \fBMenuTitleBack\fR, body in \fBMenuTextBack\fR,
+level bar in \fBHighlightColor\fR (\fBMenuDisabledColor\fR while muted). It appears on the monitor holding the
+pointer (with Xinerama) and restyles itself when the Window Maker theme changes. Click it to hide it.
+.PP
+Only one instance runs per X screen; \fB\-\-replace\fR takes over from a running one (useful after an upgrade).
+Keys work with Caps Lock and Num Lock on. Keys that another program already grabbed (sxhkd, xbindkeys) are
+reported at start and left to that program; remove them there, or limit the groups with \fBmediakeys_keys\fR.
+.PP
+Given an \fIaction\fR, \fBwmmediakeys\fR asks the running instance to do it, so the display appears; this is
+the way to bind the actions to other keys from sxhkd or WPrefs. Without a running instance the action is done
+directly and the result is printed.
+.SH ACTIONS AND KEYS
+.TP
+.BR volume\-up ", " volume\-down ", " mute ", " mic\-mute
+XF86AudioRaiseVolume, XF86AudioLowerVolume, XF86AudioMute, XF86AudioMicMute. Uses \fBwpctl\fR (PipeWire),
+\fBpactl\fR (PulseAudio or pipewire\-pulse) or \fBamixer\fR (ALSA), whichever works. Volume up also unmutes.
+.TP
+.BR play\-pause ", " pause ", " stop ", " next ", " previous
+XF86AudioPlay, XF86AudioPause, XF86AudioStop, XF86AudioNext, XF86AudioPrev. Uses \fBplayerctl\fR for MPRIS
+players (browsers, mpv, VLC, Spotify) or \fBmpc\fR for MPD, as the wmmedia dockapp does. The display shows the
+track and how far it has played.
+.TP
+.BR brightness\-up ", " brightness\-down
+XF86MonBrightnessUp, XF86MonBrightnessDown. Writes /sys/class/backlight/*/brightness (firmware, then platform,
+then raw interfaces); never goes all the way to black. When that file is not writable, \fBbrightnessctl\fR is
+used. External monitors are not dimmed.
+.TP
+.BR calculator ", " browser ", " mail ", " files ", " music
+XF86Calculator, XF86WWW and XF86HomePage, XF86Mail, XF86Explorer and XF86MyComputer, XF86AudioMedia and
+XF86Music. Starts the default application (\fBxdg\-settings\fR, \fBxdg\-mime\fR), else a well-known one that is
+installed, unless a \fBmediakeys_\fR setting names an application ID or a command.
+.TP
+.B status
+Volume, microphone, brightness, the current track and whether the daemon is running.
+.TP
+.B keys
+Every key, its action, its group and whether this keyboard map has it.
+.SH SETTINGS
+Set with \fBwmsettings set\fR \fIkey value\fR; read at every key press, so no restart is needed (except
+\fBmediakeys_keys\fR, which needs \fB\-\-replace\fR).
+.TP
+.B mediakeys_keys
+Comma separated groups to grab: \fBall\fR (default), \fBaudio\fR, \fBmedia\fR, \fBbrightness\fR, \fBlaunch\fR.
+.TP
+.BR mediakeys_volume_step " (5), " mediakeys_brightness_step " (5)"
+Percent per key press.
+.TP
+.BR mediakeys_max_volume " (100)"
+Volume up stops here; up to 150 allows amplification.
+.TP
+.BR mediakeys_audio " (auto)"
+\fBauto\fR, \fBwpctl\fR, \fBpactl\fR or \fBamixer\fR.
+.TP
+.BR mediakeys_media " (auto)"
+\fBauto\fR (a running MPRIS player, else MPD), \fBplayerctl\fR or \fBmpc\fR.
+.TP
+.B mediakeys_player
+Control only this MPRIS player (\fBplayerctl \-p\fR), e.g. \fBspotify\fR; empty means the first one found.
+.TP
+.BR mediakeys_osd " (on), " mediakeys_osd_timeout " (1500)"
+Show the display, and for how many milliseconds.
+.TP
+.BR mediakeys_calculator ", " mediakeys_browser ", " mediakeys_mail ", " mediakeys_files ", " mediakeys_music
+Application ID (as \fBwmapps list\fR shows) or command line; empty means automatic.
+.SH BRIGHTNESS PERMISSIONS
+The backlight file belongs to root. Either install \fBbrightnessctl\fR (its package ships a udev rule or is
+setuid), or add a udev rule such as
+.PP
+.nf
+ACTION=="add", SUBSYSTEM=="backlight", RUN+="/bin/chgrp video /sys/class/backlight/%k/brightness", RUN+="/bin/chmod g+w /sys/class/backlight/%k/brightness"
+.fi
+.PP
+in /etc/udev/rules.d/90\-backlight.rules and be in the \fBvideo\fR group. Neither needs systemd or logind.
+.SH ENVIRONMENT
+.TP
+.B WMMEDIAKEYS_BACKLIGHT
+Use this backlight directory instead of searching /sys/class/backlight.
+.SH SEE ALSO
+.BR wmsettings (1),
+.BR wm\-autostart (1),
+.BR wmtheme (1),
+.BR playerctl (1),
+.BR wpctl (1)

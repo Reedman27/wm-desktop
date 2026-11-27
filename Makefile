@@ -20,9 +20,13 @@ X11LIBS = -lX11
 #   WITH_WRASTER  libwraster: exact gradients and PNG/XPM icons (without it gradients fall back to two colours)
 #   WITH_NOTIFY   wmnotify and wmnotify-send (need libdbus-1 and Xft)
 #   WITH_FILES    wmfiles (needs Xft)
+#   WITH_MEDIAKEYS  wmmediakeys, multimedia keys with an on-screen display (needs Xft)
+#   WITH_XINERAMA   libXinerama: wmmediakeys shows its display on the monitor holding the pointer
 WITH_WRASTER ?= auto
 WITH_NOTIFY ?= auto
 WITH_FILES ?= auto
+WITH_MEDIAKEYS ?= auto
+WITH_XINERAMA ?= auto
 
 # Xft (antialiased UTF-8 text) is required by wmnotify and wmfiles, as it is by Window Maker itself.
 XFT_CFLAGS := $(shell $(PKG_CONFIG) --cflags xft fontconfig 2>/dev/null)
@@ -51,9 +55,20 @@ $(error WITH_FILES=yes but xft was not found by pkg-config)
 endif
 HAVE_NOTIFY := $(if $(filter no,$(WITH_NOTIFY)),,$(and $(XFT_LIBS),$(DBUS_LIBS)))
 HAVE_FILES := $(if $(filter no,$(WITH_FILES)),,$(XFT_LIBS))
+ifeq ($(WITH_MEDIAKEYS)$(XFT_LIBS),yes)
+$(error WITH_MEDIAKEYS=yes but xft was not found by pkg-config)
+endif
+HAVE_MEDIAKEYS := $(if $(filter no,$(WITH_MEDIAKEYS)),,$(XFT_LIBS))
+ifneq ($(WITH_XINERAMA),no)
+XINERAMA_LIBS := $(shell $(PKG_CONFIG) --libs xinerama 2>/dev/null)
+endif
+ifeq ($(WITH_XINERAMA)$(XINERAMA_LIBS),yes)
+$(error WITH_XINERAMA=yes but pkg-config cannot find xinerama)
+endif
+XINERAMA_CFLAGS := $(if $(XINERAMA_LIBS),$(shell $(PKG_CONFIG) --cflags xinerama 2>/dev/null) -DHAVE_XINERAMA)
 NOTIFY := $(if $(HAVE_NOTIFY),build/wmnotify build/wmnotify-send)
 
-BINS = build/wmapps build/wmmenud build/wmgfx build/wmdock build/wmsettings build/wmtheme $(if $(HAVE_FILES),build/wmfiles) $(NOTIFY)
+BINS = build/wmapps build/wmmenud build/wmgfx build/wmdock build/wmsettings build/wmtheme $(if $(HAVE_FILES),build/wmfiles) $(if $(HAVE_MEDIAKEYS),build/wmmediakeys) $(NOTIFY)
 SCRIPTS = tools/wm-autostart $(if $(HAVE_NOTIFY),tools/wmnotifyctl)
 
 all: $(BINS)
@@ -82,6 +97,9 @@ build/wmnotify-send: shell/notify/wmnotify-send.c
 build/wmfiles: shell/files/wmfiles.c $(THEME) $(THEMEX) $(FILEOPS) $(HDRS) core/files/wmfileops.h
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(GUI_CFLAGS) -D_GNU_SOURCE $(LDFLAGS) -o $@ shell/files/wmfiles.c $(THEME) $(THEMEX) $(FILEOPS) $(GUI_LIBS)
+build/wmmediakeys: shell/mediakeys/wmmediakeys.c $(THEME) $(THEMEX) $(APPS) $(CONF) $(HDRS)
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(GUI_CFLAGS) $(XINERAMA_CFLAGS) -D_GNU_SOURCE $(LDFLAGS) -o $@ shell/mediakeys/wmmediakeys.c $(THEME) $(THEMEX) $(APPS) $(CONF) $(XINERAMA_LIBS) $(GUI_LIBS)
 build/test_fileops: tests/test_fileops.c $(FILEOPS) core/files/wmfileops.h
 	@mkdir -p build
 	$(CC) $(CFLAGS) -D_GNU_SOURCE $(LDFLAGS) -o $@ tests/test_fileops.c $(FILEOPS)
@@ -129,6 +147,7 @@ check: $(BINS) build/fakewm build/xprobe build/test_wmapps build/test_wmicons bu
 	sh tests/run.sh
 	sh tests/run_x.sh
 	sh tests/run_gui.sh
+	sh tests/run_mediakeys.sh
 
 # Same tests with AddressSanitizer + UBSan (separate build dir contents; run `make clean` after).
 sanitize:

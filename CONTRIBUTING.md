@@ -4,7 +4,8 @@ wm-desktop is a set of **add-ons for Window Maker**, not a desktop environment. 
 
 ## Scope
 
-- Add-ons that sit next to Window Maker and follow its theme: notifications, a file browser, menus, dock helpers, settings.
+- Add-ons that sit next to Window Maker and follow its theme: notifications, a file browser, menus, dock helpers, settings,
+  multimedia keys.
 - Dockapps are left alone: no replacements for wmvol, wmclock and friends.
 - Everything takes colours, textures and fonts from the active Window Maker theme (see `core/theme/`). A new
   window that hard-codes colours will not be merged.
@@ -13,9 +14,10 @@ wm-desktop is a set of **add-ons for Window Maker**, not a desktop environment. 
 ## Code
 
 - Plain C99, `-Wall -Wextra` clean, no C++. No new hard dependencies beyond libc, Xlib, Xft, fontconfig and libdbus;
-  libwraster stays optional (`HAVE_WRASTER`).
+  libwraster and libXinerama stay optional (`HAVE_WRASTER`, `HAVE_XINERAMA`). Programs that a feature merely calls at run
+  time (wpctl, playerctl, brightnessctl, ...) must be optional too: missing ones are reported, never a build failure.
 - The Makefile must keep honouring `CC`, `CFLAGS`, `LDFLAGS`, `PKG_CONFIG`, `DESTDIR` and `PREFIX`, and the
-  `WITH_WRASTER` / `WITH_NOTIFY` / `WITH_FILES` switches (distro packaging relies on them).
+  `WITH_WRASTER` / `WITH_NOTIFY` / `WITH_FILES` / `WITH_MEDIAKEYS` / `WITH_XINERAMA` switches (distro packaging relies on them).
 - File operations go through `core/files/wmfileops` (never overwrite, never follow symlinks) and must be undoable.
 - Settings go through `wmsettings`; a new key needs a validator, a README line and a test.
 

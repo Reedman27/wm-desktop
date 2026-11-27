@@ -1,7 +1,7 @@
 #!/bin/sh
-# wm-autostart - start wmmenud and wmnotify with Window Maker, without touching the rest of your autostart.
+# wm-autostart - start wmmenud, wmnotify and wmmediakeys with Window Maker, without touching the rest of your autostart.
 #
-#   wm-autostart install [--no-menu] [--no-notify] [--dry-run]
+#   wm-autostart install [--no-menu] [--no-notify] [--no-mediakeys] [--dry-run]
 #   wm-autostart remove  [--dry-run]
 #   wm-autostart status
 #
@@ -16,9 +16,9 @@ file=$root/Library/WindowMaker/autostart
 BEGIN='# >>> wm-desktop (managed by wm-autostart; edit outside these markers)'
 END='# <<< wm-desktop'
 cmd=${1:-}; [ $# -gt 0 ] && shift
-menu=1 notify=1 dry=0
+menu=1 notify=1 keys=1 dry=0
 for a in "$@"; do case $a in
-    --no-menu) menu=0;; --no-notify) notify=0;; --dry-run) dry=1;;
+    --no-menu) menu=0;; --no-notify) notify=0;; --no-mediakeys) keys=0;; --dry-run) dry=1;;
     *) echo "wm-autostart: unknown option $a" >&2; exit 2;;
 esac; done
 
@@ -30,6 +30,7 @@ block() {
     echo "$BEGIN"
     [ $menu = 1 ]   && echo 'command -v wmmenud >/dev/null 2>&1 && { pgrep -x wmmenud >/dev/null || wmmenud >/dev/null 2>&1 & }'
     [ $notify = 1 ] && echo 'command -v wmnotify >/dev/null 2>&1 && { pgrep -x wmnotify >/dev/null || wmnotify >/dev/null 2>&1 & }'
+    [ $keys = 1 ]   && echo 'command -v wmmediakeys >/dev/null 2>&1 && { pgrep -x wmmediakeys >/dev/null || wmmediakeys >/dev/null 2>&1 & }'
     echo "$END"
 }
 write_file() {   # $1 = new content file

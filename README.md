@@ -1,13 +1,13 @@
 # wm-desktop — modern add-ons for Window Maker
 
 Small programs that run *beside* stock Window Maker and add features it lacks: an app menu that
-knows Flatpak, safe launching, notifications, a file browser, tear-free graphics setup. They never
+knows Flatpak, safe launching, notifications, a file browser, multimedia keys, tear-free graphics setup. They never
 patch or replace Window Maker, and there is no session manager: start Window Maker the way you do now.
 
 **Scope right now: Window Maker on X11 only.** Wayland/wlmaker and NEXTSPACE are set aside (the
 Wayland menu backend is in git history, commit 1). Window Maker's own source is the reference.
 
-Plain C99, no autotools. Needs libc and Xlib. `wmnotify` and `wmfiles` also need Xft (as Window Maker does) and `wmnotify` needs libdbus-1; `make` skips what it cannot build.
+Plain C99, no autotools. Needs libc and Xlib. `wmnotify`, `wmfiles` and `wmmediakeys` also need Xft (as Window Maker does) and `wmnotify` needs libdbus-1; libXinerama is optional (`wmmediakeys` then shows its display on the monitor with the pointer); `make` skips what it cannot build.
 libwraster (`wrlib`, shipped with Window Maker) is optional: with it gradients are exact and notification icons load (PNG/XPM); without it gradients degrade to two colours and icons are skipped. No systemd, no Flatpak requirement, no GNOME/KDE libraries.
 
 ![wmnotify and wmfiles under three Window Maker themes](docs/screenshots/gallery.png)
@@ -20,7 +20,7 @@ libwraster (`wrlib`, shipped with Window Maker) is optional: with it gradients a
     make sanitize             # same tests under ASan + UBSan
     make install PREFIX=/usr/local      # honours CC, CFLAGS, LDFLAGS, PKG_CONFIG, DESTDIR; also installs man pages
     make uninstall PREFIX=/usr/local    # removes exactly what install put there
-    make WITH_WRASTER=no WITH_NOTIFY=no WITH_FILES=no   # each is auto (default), yes (fail if missing) or no
+    make WITH_WRASTER=no WITH_NOTIFY=no WITH_FILES=no WITH_MEDIAKEYS=no WITH_XINERAMA=no   # each is auto (default), yes (fail if missing) or no
 
 Gentoo: an ebuild overlay with USE flags is maintained separately; see `CONTRIBUTING.md` for the build switches it relies on.
 
@@ -83,12 +83,13 @@ and flags icons found under a guessed name. No app is left without one.
 
 ### 4. wmsettings — a few Window Maker options in one file
     wmsettings list                         # key, value, allowed values
-    wmsettings set focus sloppy             # focus | placement | icon_size | animations | dock | terminal | icon_theme | notify_corner | notify_timeout
+    wmsettings set focus sloppy             # focus | placement | icon_size | animations | dock | terminal | icon_theme | notify_corner | notify_timeout | mediakeys_*
     wmsettings set icon_theme Papirus       # which icon theme wins (else GTK's theme, then hicolor)
     wmsettings apply [--dry-run]            # writes them into Window Maker via its own `wdwrite`
 `apply` writes only the keys you have set yourself with `wmsettings set` (so choices you made in WPrefs are never overwritten
 by our defaults), and needs Window Maker's `wdwrite` in your PATH. Restart Window Maker (or use WPrefs' Reload) to see
-changes. Twelve keys only; WPrefs remains the full configuration tool.
+changes. `apply` only touches the five Window Maker keys (focus, placement, icon_size, animations, dock); the rest are read by
+wm-desktop's own programs. WPrefs remains the full configuration tool.
 
 ### 5. wmnotify — desktop notifications
     wmnotify &            # needs a D-Bus session bus (dbus-launch or your login session provides one)
@@ -128,9 +129,45 @@ trash (with a `.trashinfo`, so file managers can restore it), `n` new folder, `F
 accepts, Escape cancels); errors appear in the same bar. Wears your Window Maker theme (below): path bar = menu
 title bar, columns = menu body, selected row = highlight colour.
 
-### Themes — how wmnotify and wmfiles follow Window Maker
+### 7. wmmediakeys — volume, media, brightness and launcher keys
+    wmmediakeys &               # grab the keys (wm-autostart install does this for you)
+    wmmediakeys volume-up       # one action through the running daemon, e.g. from sxhkd or WPrefs; shows the display
+    wmmediakeys status          # volume, microphone, brightness, current track, daemon running?
+    wmmediakeys keys            # every key, its action, and whether your keyboard map has it
+Window Maker does nothing with the extra keys on keyboards and laptops. `wmmediakeys` grabs them and shows a small
+display drawn like a Window Maker menu (title bar, body texture, level bar in `HighlightColor`, `MenuDisabledColor`
+while muted) on the monitor with the pointer:
+
+![wmmediakeys volume and track displays](docs/screenshots/wmmediakeys.png)
+
+| Keys | Action | Uses |
+|---|---|---|
+| XF86AudioRaiseVolume / LowerVolume / Mute / MicMute | volume-up, volume-down, mute, mic-mute | `wpctl` (PipeWire), else `pactl`, else `amixer` |
+| XF86AudioPlay / Pause / Stop / Next / Prev | play-pause, pause, stop, next, previous | `playerctl` (MPRIS: browsers, mpv, VLC, Spotify) or `mpc` (MPD), like the wmmedia dockapp |
+| XF86MonBrightnessUp / Down | brightness-up, brightness-down | `/sys/class/backlight` directly, `brightnessctl` when that file is not writable |
+| XF86Calculator, WWW, HomePage, Mail, Explorer, MyComputer, AudioMedia | calculator, browser, mail, files, music | the default app from `xdg-mime`/`xdg-settings`, else a known installed one |
+
+All of these are ordinary programs found at run time; none is needed to build, and a missing one is reported in the
+display (`No audio control found`, `Needs playerctl ... or mpc`). No systemd, logind or D-Bus library is used.
+Volume up unmutes and stops at `mediakeys_max_volume`; brightness never goes fully black. Keys keep working with Caps Lock
+and Num Lock on, and a keyboard map change (setxkbmap) re-grabs them.
+
+Settings (`wmsettings set`, read on every key press): `mediakeys_keys` (`all` or a comma list of `audio,media,brightness,launch`;
+the groups to grab, takes effect with `wmmediakeys --replace`), `mediakeys_volume_step` / `mediakeys_brightness_step` (percent, default 5),
+`mediakeys_max_volume` (100–150), `mediakeys_audio` (`auto|wpctl|pactl|amixer`), `mediakeys_media` (`auto|playerctl|mpc`),
+`mediakeys_player` (only this MPRIS player, e.g. `spotify`), `mediakeys_osd` (`on|off`), `mediakeys_osd_timeout` (ms, default 1500),
+and `mediakeys_calculator` / `_browser` / `_mail` / `_files` / `_music` (an app ID from `wmapps list` or a command; empty = automatic).
+
+**Already using sxhkd or xbindkeys for these keys?** Only one program can grab a key. `wmmediakeys` reports the keys it found
+taken and leaves them alone; delete those bindings to let it handle them, or keep your bindings and point them at
+`wmmediakeys volume-up` etc. to get the display, or set `mediakeys_keys` to the groups you want it to own.
+**Brightness permission:** the backlight file is root's. Install `brightnessctl`, or add the udev rule from `man wmmediakeys`
+and join the `video` group. External monitors (HDMI/DisplayPort) are not dimmed. Only one instance runs per screen;
+`wmmediakeys --replace` takes over from a running one.
+
+### Themes — how wmnotify, wmfiles and wmmediakeys follow Window Maker
 Applying a Window Maker theme merges its keys into the `WindowMaker` defaults file, so that file *is* the active
-look. `wmnotify` and `wmfiles` read it (`$WMAKER_USER_ROOT/Defaults/WindowMaker`, default
+look. `wmnotify`, `wmfiles` and `wmmediakeys` read it (`$WMAKER_USER_ROOT/Defaults/WindowMaker`, default
 `~/GNUstep/Defaults/WindowMaker`), layered over the global file (`/etc/WindowMaker/WindowMaker` or
 `/usr/local/etc/WindowMaker/WindowMaker`, or `$WMTHEME_GLOBAL`), then Window Maker's built-in defaults. Keys used:
 
@@ -156,12 +193,12 @@ Window Maker menu, not pixel-identical to one.
 Run it first when something does not look like your theme.
 
 ### Autostart
-    wm-autostart install [--no-menu] [--no-notify] [--dry-run]    # start wmmenud and wmnotify with Window Maker
+    wm-autostart install [--no-menu] [--no-notify] [--no-mediakeys] [--dry-run]    # start wmmenud, wmnotify and wmmediakeys with Window Maker
     wm-autostart status | remove
 Edits `~/GNUstep/Library/WindowMaker/autostart` (or under `$WMAKER_USER_ROOT`) between marker comments, backs the
 file up first, and leaves every other line alone, so your own entries (dockapps, wmvol, pipewire) stay as they are.
 
-### 7. wmgfx — tear-free X11 setup
+### 8. wmgfx — tear-free X11 setup
     wmgfx detect                 # GPU drivers found in /sys/class/drm and the chosen primary
     wmgfx picom                  # print a picom.conf (glx + vsync) tuned for that driver
     wmgfx apply                  # write ~/.config/picom/picom.conf
@@ -224,9 +261,15 @@ Everything else consumes this; nothing else scans application directories.
 - SVG icons are cached by path, device, modification time (to the nanosecond) and size, so editing an SVG always renders it again.
 
 ## Verification status (honest)
-- `make check` passes, also under `make sanitize` (ASan + UBSan): 93 WMApps, 41 WMIcons, 83 WMTheme and 57 file-operation unit checks (the last suite runs twice, once with `renameat2` and once with the fallback), shell suites (including `wmdock apply-icons` on a scratch `WMAKER_USER_ROOT`), dock window matching against a fake EWMH window manager, and GUI tests.
+- `make check` passes, also under `make sanitize` (ASan + UBSan): 93 WMApps, 41 WMIcons, 83 WMTheme and 57 file-operation unit checks (the last suite runs twice, once with `renameat2` and once with the fallback), shell suites (including `wmdock apply-icons` on a scratch `WMAKER_USER_ROOT`), dock window matching against a fake EWMH window manager, GUI tests, and the `wmmediakeys` suite.
 - **GUI tests** (`tests/run_gui.sh`) run `wmnotify` and `wmfiles` under Xvfb with a private D-Bus session bus (no window manager), send real notifications through `gdbus`, and read pixels back with `tests/xprobe.c` to prove the title bar, body, selection and text are drawn in the colours of a fixture theme file and that changing the file changes the next draw. They also cover gradient rendering, live restyling, replace-id, close, expiry, critical urgency, click-to-dismiss, the single-instance guard, `wmfiles` double-click opening and its trash/new folder/rename/copy/cut/paste keys. They SKIP when Xvfb, dbus-daemon, gdbus or a built `wmnotify` is missing.
+- **wmmediakeys tests** (`tests/run_mediakeys.sh`) replace `wpctl`, `pactl`, `playerctl`, `mpc`, `brightnessctl` and `/sys/class/backlight`
+  with fakes, then check every action (steps, the volume cap, unmute on volume-up, never-black brightness, backend fallback,
+  named players, launcher settings, settings validation), and under Xvfb: the display's colours against a fixture theme, the
+  level bar growing with the volume, the muted colour, the timeout, live restyling, `mediakeys_osd off`, the single-instance
+  guard, `--replace`, `mediakeys_keys`, and real key presses through the grabs (with xdotool, also with Num Lock on).
 - A screenshot of a themed notification and `wmfiles` was looked at (Window Maker's default grey-blue menu colours).
 - Generated tiles and the `wmfiles` icon were rendered with ImageMagick/rsvg and looked at; I have **not** seen anything inside a running Window Maker (its XPM/PNG loaders and menu/defaults formats were checked by reading its source).
-- **Not tested:** every tool against a *running* Window Maker, `wmgfx` on real hardware (only fake `/sys` data), `wmsettings apply` (needs `wdwrite`), real application notification clients other than `gdbus`, non-Latin glyphs on a machine with CJK fonts, input methods (XIM) in wmfiles, and the wmfiles context menu and drag-and-drop with a real pointer under a real window manager (tests use synthetic events).
+- **Not tested:** every tool against a *running* Window Maker, `wmmediakeys` with real PipeWire/PulseAudio/ALSA, real players and a real
+  laptop backlight (only fakes that print what those tools print), the real brightnessctl, `wmgfx` on real hardware (only fake `/sys` data), `wmsettings apply` (needs `wdwrite`), real application notification clients other than `gdbus`, non-Latin glyphs on a machine with CJK fonts, input methods (XIM) in wmfiles, and the wmfiles context menu and drag-and-drop with a real pointer under a real window manager (tests use synthetic events).
 - License: MIT (see `LICENSE`). Reference projects keep their own terms (Window Maker is GPL-2.0-or-later).

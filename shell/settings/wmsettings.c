@@ -33,13 +33,37 @@ static const Setting S[] = {
     { "notify_mute", "", "", NULL, NULL },                                                         /* wmnotify: "app1,app2" never pop up */
     { "notify_app_timeout", "", "", NULL, NULL },                                                  /* wmnotify: "app:ms,app:ms" */
     { "notify_timeout", "5000", "int:500-600000", NULL, NULL },                                   /* wmnotify, ms */
+    { "mediakeys_keys", "all", "list:all|audio|media|brightness|launch", NULL, NULL },             /* wmmediakeys: which key groups to grab */
+    { "mediakeys_volume_step", "5", "int:1-25", NULL, NULL },                                      /* wmmediakeys, percent per press */
+    { "mediakeys_max_volume", "100", "int:100-150", NULL, NULL },                                  /* wmmediakeys: volume-up stops here */
+    { "mediakeys_brightness_step", "5", "int:1-50", NULL, NULL },                                  /* wmmediakeys, percent per press */
+    { "mediakeys_audio", "auto", "auto|wpctl|pactl|amixer", NULL, NULL },                          /* wmmediakeys: sound control tool */
+    { "mediakeys_media", "auto", "auto|playerctl|mpc", NULL, NULL },                               /* wmmediakeys: MPRIS (playerctl) or MPD (mpc) */
+    { "mediakeys_player", "", "", NULL, NULL },                                                    /* wmmediakeys: playerctl -p NAME, "" = first found */
+    { "mediakeys_osd", "on", "on|off", NULL, NULL },                                               /* wmmediakeys: on-screen display */
+    { "mediakeys_osd_timeout", "1500", "int:300-10000", NULL, NULL },                              /* wmmediakeys, ms */
+    { "mediakeys_calculator", "", "", NULL, NULL },                                                /* wmmediakeys: app ID or command, "" = auto */
+    { "mediakeys_browser", "", "", NULL, NULL },
+    { "mediakeys_mail", "", "", NULL, NULL },
+    { "mediakeys_files", "", "", NULL, NULL },
+    { "mediakeys_music", "", "", NULL, NULL },
 };
 #define NS (sizeof S / sizeof *S)
 
 static const Setting *find(const char *k) { for (size_t i = 0; i < NS; i++) if (!strcmp(S[i].key, k)) return &S[i]; return NULL; }
 
 static int valid(const Setting *s, const char *v) {
-    if (!*s->choices) return *v != 0 || !strncmp(s->key, "notify_", 7);   /* the notify lists may be cleared */
+    if (!*s->choices) return *v != 0 || !strncmp(s->key, "notify_", 7) || !strncmp(s->key, "mediakeys_", 10);   /* lists and "auto" apps may be cleared */
+    if (!strncmp(s->choices, "list:", 5)) {                                  /* comma separated, each one of the choices */
+        char c[256], w[256]; snprintf(w, sizeof w, "%s", v); int n = 0;
+        for (char *sv, *t = strtok_r(w, ",", &sv); t; t = strtok_r(NULL, ",", &sv)) {
+            int hit = 0; snprintf(c, sizeof c, "%s", s->choices + 5);
+            for (char *sc, *u = strtok_r(c, "|", &sc); u; u = strtok_r(NULL, "|", &sc)) if (!strcmp(t, u)) hit = 1;
+            if (!hit) return 0;
+            n++;
+        }
+        return n > 0;
+    }
     if (!strncmp(s->choices, "int:", 4)) {
         int lo, hi; char *end; sscanf(s->choices + 4, "%d-%d", &lo, &hi);
         long n = strtol(v, &end, 10); return *v && !*end && n >= lo && n <= hi;
@@ -61,13 +85,13 @@ static const char *translate(const Setting *s, const char *v, char *buf, size_t 
 int main(int argc, char **argv) {
     if (argc < 2) { fputs("usage: wmsettings list|get KEY|set KEY VALUE|apply [--dry-run]\n", stderr); return 2; }
     if (!strcmp(argv[1], "list")) {
-        for (size_t i = 0; i < NS; i++) printf("%-10s = %-12s  (%s)\n", S[i].key, wmconfig_get(S[i].key, S[i].def), *S[i].choices ? S[i].choices : "text");
+        for (size_t i = 0; i < NS; i++) printf("%-25s = %-12s  (%s)\n", S[i].key, wmconfig_get(S[i].key, S[i].def), *S[i].choices ? S[i].choices : "text");
     } else if (!strcmp(argv[1], "get") && argc == 3) {
         const Setting *s = find(argv[2]); if (!s) { fprintf(stderr, "wmsettings: unknown key %s\n", argv[2]); return 1; }
         puts(wmconfig_get(s->key, s->def));
     } else if (!strcmp(argv[1], "set") && argc == 4) {
         const Setting *s = find(argv[2]); if (!s) { fprintf(stderr, "wmsettings: unknown key %s\n", argv[2]); return 1; }
-        if (!valid(s, argv[3])) { fprintf(stderr, "wmsettings: %s must be %s\n", s->key, !*s->choices ? "non-empty" : !strncmp(s->choices, "int:", 4) ? s->choices + 4 : s->choices); return 1; }
+        if (!valid(s, argv[3])) { fprintf(stderr, "wmsettings: %s must be %s\n", s->key, !*s->choices ? "non-empty" : !strncmp(s->choices, "int:", 4) ? s->choices + 4 : !strncmp(s->choices, "list:", 5) ? s->choices + 5 : s->choices); return 1; }
         return wmconfig_set(s->key, argv[3]) ? (perror("wmsettings"), 1) : 0;
     } else if (!strcmp(argv[1], "apply")) {
         int dry = 0;
