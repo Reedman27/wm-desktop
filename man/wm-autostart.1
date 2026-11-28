@@ -1,9 +1,9 @@
 .TH WM-AUTOSTART 1 "wm-desktop" "wm-desktop" "User Commands"
 .SH NAME
-wm-autostart \- start wmmenud, wmnotify and wmmediakeys with Window Maker
+wm-autostart \- start wmmenud, wmnotify, wmmediakeys and the wallpaper with Window Maker
 .SH SYNOPSIS
 .B wm-autostart install
-[\-\-no\-menu] [\-\-no\-notify] [\-\-no\-mediakeys] [\-\-dry\-run]
+[\-\-no\-menu] [\-\-no\-notify] [\-\-no\-mediakeys] [\-\-no\-wallpaper] [\-\-dry\-run]
 .br
 .B wm-autostart remove
 [\-\-dry\-run]
@@ -14,3 +14,8 @@ Edits Window Maker's autostart script (\fB$WMAKER_USER_ROOT\fR/Library/WindowMak
 ~/GNUstep/Library/WindowMaker/autostart). Its lines sit between "# >>> wm-desktop" and "# <<< wm-desktop" markers:
 \fBinstall\fR replaces that block, \fBremove\fR deletes only that block, and every other line is left as it was.
 The file is backed up to autostart.bak\-\fItime\fR before each change. Dockapps and other entries are not touched.
+.PP
+The block starts \fBwmmenud\fR, \fBwmnotify\fR and \fBwmmediakeys\fR when they are not already running, and runs
+\fBwmwallpaper restore\fR, which brings back the wallpaper chosen last (and its animation) and does nothing when none
+was chosen. Each line is skipped when its program is not installed; \fB\-\-no\-menu\fR, \fB\-\-no\-notify\fR,
+\fB\-\-no\-mediakeys\fR and \fB\-\-no\-wallpaper\fR leave a line out.

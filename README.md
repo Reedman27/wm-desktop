@@ -1,13 +1,14 @@
 # wm-desktop — modern add-ons for Window Maker
 
 Small programs that run *beside* stock Window Maker and add features it lacks: an app menu that
-knows Flatpak, safe launching, notifications, a file browser, multimedia keys, tear-free graphics setup. They never
+knows Flatpak, safe launching, notifications, a file browser, multimedia keys, Wallpaper Engine wallpapers, a
+theme taken from your wallpaper, tear-free graphics setup. They never
 patch or replace Window Maker, and there is no session manager: start Window Maker the way you do now.
 
 **Scope right now: Window Maker on X11 only.** Wayland/wlmaker and NEXTSPACE are set aside (the
 Wayland menu backend is in git history, commit 1). Window Maker's own source is the reference.
 
-Plain C99, no autotools. Needs libc and Xlib. `wmnotify`, `wmfiles` and `wmmediakeys` also need Xft (as Window Maker does) and `wmnotify` needs libdbus-1; libXinerama is optional (`wmmediakeys` then shows its display on the monitor with the pointer); `make` skips what it cannot build.
+Plain C99, no autotools. Needs libc and Xlib. `wmnotify`, `wmfiles`, `wmmediakeys` and `wmwallpaper` also need Xft (as Window Maker does) and `wmnotify` needs libdbus-1; libXinerama is optional (`wmmediakeys` then shows its display on the monitor with the pointer); `make` skips what it cannot build.
 libwraster (`wrlib`, shipped with Window Maker) is optional: with it gradients are exact and notification icons load (PNG/XPM); without it gradients degrade to two colours and icons are skipped. No systemd, no Flatpak requirement, no GNOME/KDE libraries.
 
 ![wmnotify and wmfiles under three Window Maker themes](docs/screenshots/gallery.png)
@@ -20,7 +21,7 @@ libwraster (`wrlib`, shipped with Window Maker) is optional: with it gradients a
     make sanitize             # same tests under ASan + UBSan
     make install PREFIX=/usr/local      # honours CC, CFLAGS, LDFLAGS, PKG_CONFIG, DESTDIR; also installs man pages
     make uninstall PREFIX=/usr/local    # removes exactly what install put there
-    make WITH_WRASTER=no WITH_NOTIFY=no WITH_FILES=no WITH_MEDIAKEYS=no WITH_XINERAMA=no   # each is auto (default), yes (fail if missing) or no
+    make WITH_WRASTER=no WITH_NOTIFY=no WITH_FILES=no WITH_MEDIAKEYS=no WITH_XINERAMA=no WITH_WALLPAPER=no WITH_PALETTE=no   # each is auto (default), yes (fail if missing) or no
 
 Gentoo: an ebuild overlay with USE flags is maintained separately; see `CONTRIBUTING.md` for the build switches it relies on.
 
@@ -168,7 +169,55 @@ taken and leaves them alone; delete those bindings to let it handle them, or kee
 and join the `video` group. External monitors (HDMI/DisplayPort) are not dimmed. Only one instance runs per screen;
 `wmmediakeys --replace` takes over from a running one.
 
-### Themes — how wmnotify, wmfiles and wmmediakeys follow Window Maker
+### 8. wmwallpaper — Wallpaper Engine wallpapers, with a picker
+    wmwallpaper                 # the picker: thumbnails, type to search, Tab for the type, Enter or double click to set
+    wmwallpaper list            # id, type, title of every wallpaper found
+    wmwallpaper set 2667198601  # by workshop id, by title, a wallpaper folder, or any picture
+    wmwallpaper random | stop | current | dirs
+    wmwallpaper restore         # at login (wm-autostart install does this for you)
+Wallpaper Engine keeps the Workshop wallpapers you subscribe to in `steamapps/workshop/content/431960/` of your Steam
+library, plus its bundled ones; `wmwallpaper` reads them straight from there, from every library listed in
+`libraryfolders.vdf` (native, Flatpak and Snap Steam). Steam does not need to run. Install Wallpaper Engine through
+Steam Play (Proton) and subscribe to wallpapers; Steam downloads them like any Workshop content.
+
+Setting one puts a still picture into Window Maker's `WorkspaceBack` (the preview, or a frame of the video via `ffmpeg`),
+so there is always a picture, and then starts [linux-wallpaperengine](https://github.com/Almamu/linux-wallpaperengine) for
+scene, video and web wallpapers: the **same wallpaper on every monitor** `xrandr` reports, detached, logging to
+`~/.cache/wm-desktop/wallpaper.log`. Without linux-wallpaperengine you still get the stills. The picker is drawn in your
+Window Maker theme like the other tools:
+
+![the wmwallpaper picker in Window Maker's stock style, and after wmpalette restyled everything from the selected wallpaper](docs/screenshots/wmwallpaper.png)
+
+*Left: the picker in Window Maker's default style. Right: after `wmpalette` took the colours of "Neon City Night".
+(Previews here are generated test pictures.)*
+
+Picker keys: type to search, `Tab`/`Shift+Tab` type filter, arrows/`PgUp`/`PgDn`/wheel, `Enter` set, `Ctrl+R` random,
+`Ctrl+S` stop the animation, `Ctrl+P` palette from the current wallpaper, `Esc` clear search / close.
+Settings: `wallpaper_fps` (default 30), `wallpaper_audio` (`off|on`) and `wallpaper_volume` (default 15),
+`wallpaper_scaling` (`fill|fit|stretch|default`), `wallpaper_still` (how WorkspaceBack shows the still:
+`fill|scale|maximize|center|tile`), `wallpaper_palette` (`on`: run wmpalette on every new wallpaper),
+`wallpaper_renderer` (empty = linux-wallpaperengine). Picker empty? `wmwallpaper dirs` shows where it looked.
+**Note:** linux-wallpaperengine draws on the root window; a compositor or desktop program that paints the background
+hides it (Window Maker's own background does not).
+
+### 9. wmpalette — your theme from your wallpaper
+    wmpalette                   # restyle Window Maker from the current wallpaper, then: "Make Alacritty match? [y/N]"
+    wmpalette apply ~/Pictures/x.jpg --light
+    wmpalette show              # the palette as colour swatches in the terminal
+    wmpalette export json|xresources|css|alacritty
+    wmpalette undo              # the style from before the first apply
+Takes the main colours of the picture (k-means in CIELAB, deterministic) and writes **every** Window Maker style key
+through `wdwrite`: focused, owner and unfocused title bars, menu title and body, disabled text, highlight, icon tiles
+and icon titles, resize bars, the three frame border colours, Clip titles, and the colour around the wallpaper in
+`WorkspaceBack`. Text colours are pushed until they pass WCAG contrast (7:1 menu text, 4.5:1 titles, highlight and
+terminal colours). Window Maker restyles at once, and so do wmnotify, wmfiles, wmmediakeys and the wmwallpaper picker.
+
+It then asks whether Alacritty should match (`--terminal` / `--no-terminal` / `palette_terminal = ask|always|never`):
+yes writes `~/.config/alacritty/wm-palette.toml` and adds one `import` line to `alacritty.toml` (backed up first; open
+terminals update by themselves). `wmpalette undo` puts back the Window Maker values saved before the first apply and
+takes the Alacritty import out again. `palette_mode` (`auto|dark|light`) picks the style.
+
+### Themes — how wmnotify, wmfiles, wmmediakeys and wmwallpaper follow Window Maker
 Applying a Window Maker theme merges its keys into the `WindowMaker` defaults file, so that file *is* the active
 look. `wmnotify`, `wmfiles` and `wmmediakeys` read it (`$WMAKER_USER_ROOT/Defaults/WindowMaker`, default
 `~/GNUstep/Defaults/WindowMaker`), layered over the global file (`/etc/WindowMaker/WindowMaker` or
@@ -196,12 +245,12 @@ Window Maker menu, not pixel-identical to one.
 Run it first when something does not look like your theme.
 
 ### Autostart
-    wm-autostart install [--no-menu] [--no-notify] [--no-mediakeys] [--dry-run]    # start wmmenud, wmnotify and wmmediakeys with Window Maker
+    wm-autostart install [--no-menu] [--no-notify] [--no-mediakeys] [--no-wallpaper] [--dry-run]    # start wmmenud, wmnotify, wmmediakeys; wmwallpaper restore
     wm-autostart status | remove
 Edits `~/GNUstep/Library/WindowMaker/autostart` (or under `$WMAKER_USER_ROOT`) between marker comments, backs the
 file up first, and leaves every other line alone, so your own entries (dockapps, wmvol, pipewire) stay as they are.
 
-### 8. wmgfx — tear-free X11 setup
+### 10. wmgfx — tear-free X11 setup
     wmgfx detect                 # GPU drivers found in /sys/class/drm and the chosen primary
     wmgfx picom                  # print a picom.conf (glx + vsync) tuned for that driver
     wmgfx apply                  # write ~/.config/picom/picom.conf
@@ -211,7 +260,7 @@ Needs picom installed separately. Window Maker has no compositor of its own; thi
 
 ## Development
 GitHub Actions (`.github/workflows/ci.yml`) runs `make check` and `make sanitize`, plus variants built without
-libwraster, without libdbus and without Xft, to keep the optional-dependency paths compiling.
+libwraster, without libdbus, without Xft and without libXinerama, to keep the optional-dependency paths compiling.
 
 ## Internals
 
@@ -264,15 +313,22 @@ Everything else consumes this; nothing else scans application directories.
 - SVG icons are cached by path, device, modification time (to the nanosecond) and size, so editing an SVG always renders it again.
 
 ## Verification status (honest)
-- `make check` passes, also under `make sanitize` (ASan + UBSan): 93 WMApps, 41 WMIcons, 83 WMTheme and 57 file-operation unit checks (the last suite runs twice, once with `renameat2` and once with the fallback), shell suites (including `wmdock apply-icons` on a scratch `WMAKER_USER_ROOT`), dock window matching against a fake EWMH window manager, GUI tests, and the `wmmediakeys` suite.
+- `make check` passes, also under `make sanitize` (ASan + UBSan): 93 WMApps, 41 WMIcons, 83 WMTheme and 57 file-operation unit checks (the last suite runs twice, once with `renameat2` and once with the fallback), shell suites (including `wmdock apply-icons` on a scratch `WMAKER_USER_ROOT`), dock window matching against a fake EWMH window manager, GUI tests, the `wmmediakeys` suite, 47 WMWorkshop and 239 WMPal unit checks, and the `wmwallpaper`/`wmpalette` suite.
 - **GUI tests** (`tests/run_gui.sh`) run `wmnotify` and `wmfiles` under Xvfb with a private D-Bus session bus (no window manager), send real notifications through `gdbus`, and read pixels back with `tests/xprobe.c` to prove the title bar, body, selection and text are drawn in the colours of a fixture theme file and that changing the file changes the next draw. They also cover gradient rendering, live restyling, replace-id, duplicate suppression, close, expiry, critical urgency, click-to-dismiss, the single-instance guard, `wmfiles` double-click opening and its trash/new folder/rename/copy/cut/paste keys. They SKIP when Xvfb, dbus-daemon, gdbus or a built `wmnotify` is missing.
 - **wmmediakeys tests** (`tests/run_mediakeys.sh`) replace `wpctl`, `pactl`, `playerctl`, `mpc`, `brightnessctl` and `/sys/class/backlight`
   with fakes, then check every action (steps, the volume cap, unmute on volume-up, never-black brightness, backend fallback,
   named players, launcher settings, settings validation), and under Xvfb: the display's colours against a fixture theme, the
   level bar growing with the volume, the muted colour, the timeout, live restyling, `mediakeys_osd off`, the single-instance
   guard, `--replace`, `mediakeys_keys`, and real key presses through the grabs (with xdotool, also with Num Lock on).
+- **wmwallpaper/wmpalette tests** (`tests/run_wallpaper.sh`) build a fake Steam tree (a library listed in libraryfolders.vdf,
+  workshop items of every type) and replace `linux-wallpaperengine`, `xrandr`, `ffmpeg`, `wdwrite` and `wdread` with fakes. They
+  check the exact linux-wallpaperengine arguments for two monitors, settings, stopping the old renderer, a renderer that dies at
+  start, stills for every type, quoting in `WorkspaceBack`, restore/random/stop; all 23 style keys, the undo file, undo with
+  Window Maker defaults, every Alacritty import case and its exact undo; and the picker under Xvfb (theme colours, thumbnails,
+  search, type filter, Enter, double click, Ctrl+S, Ctrl+P with the y/n question, live restyling, the empty state).
 - A screenshot of a themed notification and `wmfiles` was looked at (Window Maker's default grey-blue menu colours).
 - Generated tiles and the `wmfiles` icon were rendered with ImageMagick/rsvg and looked at; I have **not** seen anything inside a running Window Maker (its XPM/PNG loaders and menu/defaults formats were checked by reading its source).
-- **Not tested:** every tool against a *running* Window Maker, `wmmediakeys` with real PipeWire/PulseAudio/ALSA, real players and a real
+- **Not tested:** every tool against a *running* Window Maker, `wmwallpaper` with the real linux-wallpaperengine and a real
+  Steam library (only fakes and Wallpaper Engine's documented layout), `wmpalette` with the real `wdwrite`, `wmmediakeys` with real PipeWire/PulseAudio/ALSA, real players and a real
   laptop backlight (only fakes that print what those tools print), the real brightnessctl, `wmgfx` on real hardware (only fake `/sys` data), `wmsettings apply` (needs `wdwrite`), real application notification clients other than `gdbus`, non-Latin glyphs on a machine with CJK fonts, input methods (XIM) in wmfiles, and the wmfiles context menu and drag-and-drop with a real pointer under a real window manager (tests use synthetic events).
 - License: MIT (see `LICENSE`). Reference projects keep their own terms (Window Maker is GPL-2.0-or-later).

@@ -47,13 +47,23 @@ static const Setting S[] = {
     { "mediakeys_mail", "", "", NULL, NULL },
     { "mediakeys_files", "", "", NULL, NULL },
     { "mediakeys_music", "", "", NULL, NULL },
+    { "wallpaper_fps", "30", "int:5-144", NULL, NULL },                                            /* wmwallpaper: animation frame rate cap */
+    { "wallpaper_audio", "off", "on|off", NULL, NULL },                                            /* wmwallpaper: wallpapers with sound */
+    { "wallpaper_volume", "15", "int:0-100", NULL, NULL },                                         /* wmwallpaper, with audio on */
+    { "wallpaper_scaling", "fill", "fill|fit|stretch|default", NULL, NULL },                       /* wmwallpaper: linux-wallpaperengine --scaling */
+    { "wallpaper_still", "fill", "fill|scale|maximize|center|tile", NULL, NULL },                  /* wmwallpaper: how WorkspaceBack shows the still */
+    { "wallpaper_palette", "off", "on|off", NULL, NULL },                                          /* wmwallpaper: run wmpalette on every new wallpaper */
+    { "wallpaper_renderer", "", "", NULL, NULL },                                                  /* wmwallpaper: "" = linux-wallpaperengine */
+    { "wallpaper_current", "", "", NULL, NULL },                                                   /* wmwallpaper: set by it, used by restore */
+    { "palette_mode", "auto", "auto|dark|light", NULL, NULL },                                     /* wmpalette: dark or light style */
+    { "palette_terminal", "ask", "ask|always|never", NULL, NULL },                                 /* wmpalette: restyle Alacritty too */
 };
 #define NS (sizeof S / sizeof *S)
 
 static const Setting *find(const char *k) { for (size_t i = 0; i < NS; i++) if (!strcmp(S[i].key, k)) return &S[i]; return NULL; }
 
 static int valid(const Setting *s, const char *v) {
-    if (!*s->choices) return *v != 0 || !strncmp(s->key, "notify_", 7) || !strncmp(s->key, "mediakeys_", 10);   /* lists and "auto" apps may be cleared */
+    if (!*s->choices) return *v != 0 || !strncmp(s->key, "notify_", 7) || !strncmp(s->key, "mediakeys_", 10) || !strncmp(s->key, "wallpaper_", 10);   /* lists and "auto" apps may be cleared */
     if (!strncmp(s->choices, "list:", 5)) {                                  /* comma separated, each one of the choices */
         char c[256], w[256]; snprintf(w, sizeof w, "%s", v); int n = 0;
         for (char *sv, *t = strtok_r(w, ",", &sv); t; t = strtok_r(NULL, ",", &sv)) {

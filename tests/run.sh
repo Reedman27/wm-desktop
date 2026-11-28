@@ -124,11 +124,12 @@ sh tools/wm-autostart install >/dev/null                      || fail "autostart
 A="$AS/gs/Library/WindowMaker/autostart"
 [ "$(grep -c '>>> wm-desktop' "$A")" = 1 ]                    || fail "autostart block duplicated"
 grep -qx 'wmvol' "$A" && grep -qx 'pipewire &' "$A"           || fail "autostart lost the user's lines"
-grep -q 'wmmenud' "$A" && grep -q 'wmnotify' "$A" && grep -q 'wmmediakeys' "$A" || fail "autostart missing our commands"
+grep -q 'wmmenud' "$A" && grep -q 'wmnotify' "$A" && grep -q 'wmmediakeys' "$A" && grep -q 'wmwallpaper restore' "$A" || fail "autostart missing our commands"
 [ -x "$A" ]                                                   || fail "autostart not executable"
 sh -n "$A"                                                    || fail "autostart is not valid sh"
 sh tools/wm-autostart install --no-notify >/dev/null; ! grep -q wmnotify "$A" || fail "--no-notify"
 sh tools/wm-autostart install --no-mediakeys >/dev/null; ! grep -q wmmediakeys "$A" && grep -q wmnotify "$A" || fail "--no-mediakeys"
+sh tools/wm-autostart install --no-wallpaper >/dev/null; ! grep -q wmwallpaper "$A" && grep -q wmmediakeys "$A" || fail "--no-wallpaper"
 sh tools/wm-autostart status >/dev/null                       || fail "autostart status"
 sh tools/wm-autostart remove >/dev/null
 [ "$(cat "$A")" = "$(printf '#!/bin/sh\npipewire &\nwmvol')" ] || fail "remove did not restore the user's file exactly: $(cat "$A")"

@@ -3,7 +3,7 @@
 /* Test helper: inspect and poke top-level X windows without xdotool.
  *   xprobe find CLASS            one line per mapped-or-not root child with that WM_CLASS class: "id mapped x y w h"
  *   xprobe pixel ID X Y          colour of one pixel as rrggbb
- *   xprobe count ID RRGGBB       how many pixels of that colour the window has
+ *   xprobe count ID RRGGBB [TOL] how many pixels of that colour the window has (each channel within TOL)
  *   xprobe click ID X Y [BTN[+ctrl][+shift]]   synthetic click (default left) at window coordinates
  *   xprobe drag ID X1 Y1 X2 Y2 [ctrl]          left press at 1, motion, release at 2
  *   xprobe enter|leave ID        synthetic pointer enter / leave (hover)
@@ -41,7 +41,12 @@ int main(int argc, char **argv) {
         XWindowAttributes a; if (!XGetWindowAttributes(d, w, &a)) return 1;
         XImage *im = XGetImage(d, w, 0, 0, (unsigned)a.width, (unsigned)a.height, AllPlanes, ZPixmap);
         if (!im) return 1;
-        for (int y = 0; y < a.height; y++) for (int x = 0; x < a.width; x++) if ((XGetPixel(im, x, y) & 0xffffff) == want) cnt++;
+        int tol = argc >= 5 ? atoi(argv[4]) : 0;
+        for (int y = 0; y < a.height; y++) for (int x = 0; x < a.width; x++) {
+            unsigned long px = XGetPixel(im, x, y) & 0xffffff; int ok = 1;
+            for (int sh = 0; sh < 24; sh += 8) { int dv = (int)(px >> sh & 255) - (int)(want >> sh & 255); if (dv < -tol || dv > tol) ok = 0; }
+            cnt += ok;
+        }
         printf("%lu\n", cnt); XDestroyImage(im);
     } else if (argc >= 5 && (!strcmp(argv[1], "click") || (argc >= 7 && !strcmp(argv[1], "drag")))) {
         /* click ID X Y [BUTTON[+ctrl][+shift]]   |   drag ID X1 Y1 X2 Y2 [ctrl]  (button 1 down, motion, release) */

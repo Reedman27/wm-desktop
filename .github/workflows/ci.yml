@@ -9,9 +9,9 @@ jobs:
         include:
           - { name: full,       make: "make check" }
           - { name: sanitize,   make: "make sanitize" }
-          - { name: no-wraster, make: "make check WR_LIBS=" }   # gradients degrade to two colours, no icons
+          - { name: no-wraster, make: "make check WR_LIBS=" }   # gradients degrade to two colours, no icons or thumbnails
           - { name: no-dbus,    make: "make check DBUS_LIBS=" } # wmnotify is skipped, everything else builds
-          - { name: no-xft,     make: "make check XFT_LIBS=" }  # wmnotify/wmfiles/wmmediakeys skipped
+          - { name: no-xft,     make: "make check XFT_LIBS=" }  # wmnotify/wmfiles/wmmediakeys/wmwallpaper skipped
           - { name: no-xinerama, make: "make check XINERAMA_LIBS=" } # wmmediakeys centres on the whole screen
     steps:
       - uses: actions/checkout@v4
@@ -19,6 +19,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential pkg-config libx11-dev libxft-dev libdbus-1-dev \
-            libwraster-dev libxinerama-dev xvfb xdotool dbus libglib2.0-bin fontconfig fonts-dejavu-core
+            libwraster-dev libxinerama-dev xvfb xdotool dbus libglib2.0-bin fontconfig fonts-dejavu-core python3
       - name: ${{ matrix.name }}
         run: ${{ matrix.make }}

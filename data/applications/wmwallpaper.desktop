@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Wallpapers
+GenericName=Wallpaper Picker
+Comment=Wallpaper Engine wallpapers and pictures for Window Maker
+Exec=wmwallpaper
+Icon=wmwallpaper
+Terminal=false
+StartupWMClass=wmwallpaper
+Categories=Settings;DesktopSettings;
+Keywords=wallpaper;background;Wallpaper Engine;Steam;workshop;palette;

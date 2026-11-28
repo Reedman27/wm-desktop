@@ -1,0 +1,118 @@
+.TH WMWALLPAPER 1 "wm-desktop" "wm-desktop" "User Commands"
+.SH NAME
+wmwallpaper \- Wallpaper Engine wallpapers on Window Maker, with a themed picker
+.SH SYNOPSIS
+.B wmwallpaper
+[\-v] [\fBpick\fR]
+.br
+.B wmwallpaper
+.BR list " | " dirs " | " current " | " random " | " restore " | " stop
+.br
+.B wmwallpaper set
+.IR ID | TITLE | PATH
+.SH DESCRIPTION
+\fBwmwallpaper\fR reads the wallpapers you subscribed to in Wallpaper Engine's Steam Workshop straight from Steam's
+folders; neither Steam nor Wallpaper Engine has to run. Each workshop item lives in
+\fIlibrary\fR/steamapps/workshop/content/431960/\fIid\fR/project.json, and the wallpapers bundled with Wallpaper
+Engine in \fIlibrary\fR/steamapps/common/wallpaper_engine/projects. Libraries are the Steam root plus every
+"path" in steamapps/libraryfolders.vdf. Steam roots looked at: ~/.local/share/Steam, ~/.steam/steam,
+~/.steam/root and the Flatpak and Snap locations.
+.PP
+Setting a wallpaper does three things:
+.IP 1. 4
+A still picture becomes Window Maker's \fBWorkspaceBack\fR (through \fBwdwrite\fR): the wallpaper's preview, or a
+frame of a video taken with \fBffmpeg\fR (cached in ~/.cache/wm-desktop/wallpapers). GIF and WebP previews are
+converted to PNG with ffmpeg when it is installed. So there is always a picture, also without the renderer.
+.IP 2. 4
+Scene, video and web wallpapers are animated by \fBlinux-wallpaperengine\fR, the same wallpaper on every monitor
+that \fBxrandr \-\-listactivemonitors\fR reports (\fB\-\-screen\-root\fR \fIoutput\fR \fB\-\-bg\fR
+\fIfolder\fR for each), with Wallpaper Engine's assets folder when it is found. It runs detached in its own
+session, logs to ~/.cache/wm-desktop/wallpaper.log, and is stopped before the next wallpaper starts.
+Application wallpapers (Windows programs) and plain pictures are shown as stills.
+.IP 3. 4
+With \fBwallpaper_palette\fR on, \fBwmpalette\fR(1) restyles Window Maker from the new picture.
+.PP
+The choice is saved in \fBwallpaper_current\fR; \fBwmwallpaper restore\fR, run at login by
+\fBwm-autostart\fR(1), brings it back.
+.SH COMMANDS
+.TP
+.B pick
+(the default) A window drawn in the Window Maker theme: a grid of thumbnails, the current wallpaper marked.
+Type to search titles and ids; \fBTab\fR / \fBShift+Tab\fR or the button at the top right filter by type
+(Scene, Video, Web, Other); arrows, \fBPage Up/Down\fR, \fBHome\fR, \fBEnd\fR and the mouse wheel move;
+\fBEnter\fR or a double click sets the selected wallpaper; \fBCtrl+R\fR picks one at random;
+\fBCtrl+S\fR stops the animation and keeps the still; \fBCtrl+P\fR runs wmpalette on the current wallpaper
+(with \fBpalette_terminal\fR = ask, the status line asks whether Alacritty should match; \fBy\fR or anything
+else); \fBEsc\fR clears the search, or closes. The window restyles itself when the theme changes.
+.TP
+.B list
+One line per wallpaper: id, type, title, sorted by title.
+.TP
+.BI set " ID|TITLE|PATH"
+A workshop id, a title (case does not matter), a wallpaper folder, or a picture or video file.
+.TP
+.B random
+Any wallpaper but the current one (application wallpapers left out).
+.TP
+.B restore
+The saved wallpaper again, without running wmpalette. Does nothing when none was chosen.
+.TP
+.B stop
+Stop the animation; the still picture stays.
+.TP
+.B current
+Title, type and folder of the current wallpaper, and whether it is animated.
+.TP
+.B dirs
+Steam roots, libraries, the assets folder, the renderer and the monitors found. Run this first when the
+picker is empty.
+.TP
+.B \-v
+Print the commands that are run.
+.SH SETTINGS
+Set with \fBwmsettings set\fR \fIkey value\fR (~/.config/wm-desktop/settings.conf):
+.TP
+.B wallpaper_fps
+Frame rate cap, 5\-144 (default 30).
+.TP
+.BR wallpaper_audio ", " wallpaper_volume
+Sound \fBoff\fR (default, \fB\-\-silent\fR) or \fBon\fR at the given volume, 0\-100 (default 15).
+.TP
+.B wallpaper_scaling
+linux-wallpaperengine's \fB\-\-scaling\fR: \fBfill\fR (default), \fBfit\fR, \fBstretch\fR, \fBdefault\fR.
+.TP
+.B wallpaper_still
+How WorkspaceBack shows the still: \fBfill\fR (fpixmap, default), \fBscale\fR, \fBmaximize\fR, \fBcenter\fR,
+\fBtile\fR. The colour around it is kept from the previous WorkspaceBack (wmpalette sets the palette's).
+.TP
+.B wallpaper_palette
+\fBon\fR: run wmpalette after every new wallpaper (default \fBoff\fR).
+.TP
+.B wallpaper_renderer
+Another program with linux-wallpaperengine's options; empty = linux-wallpaperengine.
+.TP
+.B wallpaper_current
+Written by wmwallpaper.
+.SH ENVIRONMENT
+.TP
+.B WMWALLPAPER_STEAM
+Colon-separated Steam roots to use instead of the usual ones.
+.TP
+.B XDG_RUNTIME_DIR
+The renderer's pid file goes there (wm-desktop-wallpaper.pid), else to ~/.cache/wm-desktop.
+.SH NOTES
+Getting wallpapers: install Wallpaper Engine in Steam (it runs with Steam Play / Proton) and subscribe to
+wallpapers in its Workshop; Steam downloads them on Linux like any workshop content. Scenes need Wallpaper
+Engine's assets folder, which comes with the installed program.
+.PP
+linux-wallpaperengine draws on the root window and needs XRandR. A compositor that paints the desktop
+background (picom's own background, a file manager desktop) hides it; Window Maker's own background does not.
+Without linux-wallpaperengine everything works with still pictures.
+.SH EXIT STATUS
+0 on success, 1 when the wallpaper was not found or could not be set, 2 for wrong usage.
+.SH SEE ALSO
+.BR wmpalette (1),
+.BR wmsettings (1),
+.BR wm-autostart (1),
+.BR wdwrite (1),
+.BR linux-wallpaperengine

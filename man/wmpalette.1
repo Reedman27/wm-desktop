@@ -1,0 +1,85 @@
+.TH WMPALETTE 1 "wm-desktop" "wm-desktop" "User Commands"
+.SH NAME
+wmpalette \- Window Maker (and Alacritty) colours from a picture
+.SH SYNOPSIS
+.B wmpalette
+[\fBapply\fR] [\fIoptions\fR] [\fIIMAGE\fR]
+.br
+.B wmpalette
+.BR print " | " show
+[\-\-dark|\-\-light] [\fIIMAGE\fR]
+.br
+.B wmpalette export
+.BR json | xresources | css | alacritty
+[\fIIMAGE\fR]
+.br
+.B wmpalette undo
+.SH DESCRIPTION
+\fBwmpalette\fR finds the main colours of a picture (k-means in CIELAB over a sample of its pixels, the same result
+every time) and derives what a desktop needs from them: a dark or light background tinted with the picture's main
+hue, an accent from its most vivid colour that covers a real part of it, a second accent for selections, text
+colours and 16 terminal colours. Text colours are adjusted until they meet WCAG contrast ratios: 7:1 for menu
+text, 4.5:1 for title and highlight text and terminal colours, 3:1 for disabled text.
+.PP
+\fIIMAGE\fR defaults to the picture in Window Maker's \fBWorkspaceBack\fR, which is the current wallpaper when
+\fBwmwallpaper\fR(1) set it. Pictures are read as binary PPM directly, otherwise with libwraster (needs the X
+display) or through \fBffmpeg\fR.
+.SH COMMANDS
+.TP
+.B apply
+(the default) Restyle Window Maker with \fBwdwrite\fR: \fBFTitleBack\fR/\fBMenuTitleBack\fR (accent gradient) and
+their colours, \fBPTitleBack\fR, \fBUTitleBack\fR and colours, \fBMenuTextBack\fR, \fBMenuTextColor\fR,
+\fBMenuDisabledColor\fR, \fBHighlightColor\fR, \fBHighlightTextColor\fR, \fBIconBack\fR, \fBIconTitleBack\fR,
+\fBIconTitleColor\fR, \fBResizebarBack\fR, the three \fBFrame*BorderColor\fR keys, \fBClipTitleColor\fR,
+\fBCClipTitleColor\fR and \fBWorkspaceBack\fR: the picture and its mode stay, the palette's background shows around
+it; without a picture it becomes a gradient. Window Maker applies the change by itself.
+.IP
+The first apply saves the previous values to \fB$XDG_STATE_HOME\fR/wm-desktop/palette-undo (default
+~/.local/state); later applies keep that first backup.
+.IP
+Then it asks "Make Alacritty match? [y/N]" (see \fBpalette_terminal\fR). Yes writes
+~/.config/alacritty/wm-palette.toml (primary, cursor, selection, normal and bright colours) and imports it from
+alacritty.toml once: into an existing \fBimport\fR list, under \fB[general]\fR, or as a new \fB[general]\fR table at
+the end. alacritty.toml is backed up to alacritty.toml.wm-palette.bak first. Colours set in alacritty.toml itself
+win over the import; wmpalette points that out. Open terminals update by themselves. An alacritty.yml-only setup
+is left alone (run \fBalacritty migrate\fR first).
+.TP
+.B undo
+Writes the saved values back (keys that were not set get Window Maker's built-in defaults), removes the import
+line from alacritty.toml and deletes wm-palette.toml.
+.TP
+.BR print ", " show
+The palette as text, or as colour swatches using the terminal's 24-bit colours.
+.TP
+.B export
+The palette as JSON, X resources (*color0..15), CSS custom properties (\-\-wm\-accent ...) or an Alacritty
+colour file, on standard output.
+.SH OPTIONS
+.TP
+.BR \-\-dark ", " \-\-light
+Force the style; otherwise \fBpalette_mode\fR (\fBauto\fR: dark for dark pictures).
+.TP
+.BR \-\-terminal ", " \-y
+Restyle Alacritty too, without asking.
+.TP
+.B \-\-no\-terminal
+Leave Alacritty alone.
+.TP
+.BR \-n ", " \-\-dry\-run
+Print the wdwrite commands instead of running them.
+.TP
+.BR \-q ", " \-\-quiet
+Print nothing but errors.
+.SH SETTINGS
+.TP
+.B palette_mode
+\fBauto\fR (default), \fBdark\fR, \fBlight\fR.
+.TP
+.B palette_terminal
+\fBask\fR (default: asks on a terminal, otherwise leaves Alacritty alone; the wmwallpaper picker asks in its
+status line), \fBalways\fR, \fBnever\fR.
+.SH SEE ALSO
+.BR wmwallpaper (1),
+.BR wmsettings (1),
+.BR wdwrite (1),
+.BR alacritty (5)
