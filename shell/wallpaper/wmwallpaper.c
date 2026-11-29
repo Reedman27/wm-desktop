@@ -263,6 +263,12 @@ static int animated(const WEItem *it) {
     if (it->type == WE_VIDEO) { struct stat st; return !stat(it->dir, &st) && S_ISDIR(st.st_mode); }   /* a Wallpaper Engine folder, not a bare file */
     return 0;
 }
+/* Can this one be shown at all: an animation, or a picture for WorkspaceBack? "random" must not land on one that
+ * cannot (no preview and not animated, e.g. an unknown type), and leaves application wallpapers out (preview only). */
+static int showable(const WEItem *it) {
+    if (it->type == WE_APP) return 0;
+    return animated(it) || it->preview[0] || (it->type == WE_VIDEO && it->file[0]);
+}
 /* start linux-wallpaperengine detached (double fork, own session), output to the log; 0 on success */
 static int start_renderer(const WEItem *it) {
     char name[PATH_MAX]; renderer_name(name, sizeof name);
@@ -573,9 +579,10 @@ static void picker_set(int vi) {
 }
 static void picker_random(void) {
     if (!nvis) return;
-    int pick = nvis == 1 ? 0 : -1;
-    for (int tries = 0; pick < 0 && tries < 50; tries++) { int r = rand() % nvis; if (strcmp(L.v[vis[r]].dir, current)) pick = r; }
-    if (pick < 0) pick = 0;
+    int pick = -1;
+    for (int tries = 0; pick < 0 && tries < 50; tries++) { int r = rand() % nvis; if (showable(&L.v[vis[r]]) && strcmp(L.v[vis[r]].dir, current)) pick = r; }
+    for (int r = 0; pick < 0 && r < nvis; r++) if (showable(&L.v[vis[r]]) && strcmp(L.v[vis[r]].dir, current)) pick = r;
+    if (pick < 0) pick = sel;                                  /* nothing else to choose from */
     sel = pick; scroll_to_sel(); picker_set(sel);
 }
 
@@ -783,7 +790,7 @@ int main(int argc, char **argv) {
         ensure_scan();
         char cur[PATH_MAX]; cfg("wallpaper_current", "", cur, sizeof cur);
         int cand[4096], n = 0;
-        for (int k = 0; k < L.n && n < 4096; k++) if (L.v[k].type != WE_APP && strcmp(L.v[k].dir, cur)) cand[n++] = k;
+        for (int k = 0; k < L.n && n < 4096; k++) if (showable(&L.v[k]) && strcmp(L.v[k].dir, cur)) cand[n++] = k;
         if (!n) { fputs("wmwallpaper: nothing to choose from (see: wmwallpaper dirs)\n", stderr); return 1; }
         srand((unsigned)time(NULL) ^ (unsigned)getpid());
         return cmd_set(L.v[cand[rand() % n]].dir, 1);

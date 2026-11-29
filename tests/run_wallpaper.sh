@@ -132,6 +132,17 @@ $W current | grep -q '^still picture$' || fail "current after stop"
 $W stop | grep -q 'no animation running' || fail "second stop"
 $W restore >/dev/null 2>&1; grep -q -- "--bg $WS/111" "$FAKE/lwe.args" && $W current | grep -q animated || fail "restore"
 $W random >/dev/null 2>&1; [ "$($S get wallpaper_current)" != "$WS/111" ] || fail "random picked the current one"
+# random never lands on one that cannot be shown (no preview, not animated) nor on an application wallpaper
+R2="$T/steam2/steamapps/workshop/content/431960"; mkdir -p "$R2/801" "$R2/802" "$R2/803"
+printf '{"title":"Odd","type":"weird"}' > "$R2/801/project.json"
+printf '{"title":"Some App","type":"application","preview":"preview.jpg"}' > "$R2/802/project.json"; ppm "$R2/802/preview.jpg" 8 8 '\040\300\100'
+printf '{"title":"Fine","type":"scene","file":"scene.json","preview":"preview.jpg"}' > "$R2/803/project.json"; : > "$R2/803/scene.json"; ppm "$R2/803/preview.jpg" 8 8 '\320\040\040'
+for n in 1 2 3 4 5 6 7 8; do
+  $S set wallpaper_current "" >/dev/null
+  WMWALLPAPER_STEAM="$T/steam2" $W random >/dev/null 2>"$T/err" || fail "random #$n failed on a library with unusable items: $(cat "$T/err")"
+  [ "$($S get wallpaper_current)" = "$R2/803" ] || fail "random #$n picked something that cannot be shown: $($S get wallpaper_current)"
+done
+$W stop >/dev/null
 $S set wallpaper_current "$T/gone" >/dev/null; $W restore 2>"$T/err"; [ $? = 1 ] || fail "restore of a missing wallpaper must fail"
 $S set wallpaper_current "" >/dev/null; : > "$FAKE/log"; $W restore || fail "restore with nothing chosen"; [ -s "$FAKE/log" ] && fail "restore with nothing chosen must not touch Window Maker"
 $W set nope 2>"$T/err"; [ $? = 1 ] && grep -q 'no wallpaper "nope"' "$T/err" || fail "unknown wallpaper"
@@ -216,6 +227,19 @@ printf '%s\n' '(solid, black)' > "$FAKE/wm/WorkspaceBack"
 $PAL apply 2>"$T/err"; [ $? = 1 ] && grep -q 'has no picture' "$T/err" || fail "no image and no wallpaper"
 $PAL apply --no-terminal -q "$T/night.ppm"; grep -q '^(vgradient, ' "$FAKE/wm/WorkspaceBack" || fail "no-picture WorkspaceBack: $(cat "$FAKE/wm/WorkspaceBack")"
 $PAL undo -q >/dev/null
+[ "$(cat "$FAKE/wm/WorkspaceBack")" = '(solid, black)' ] || fail "undo without a picture gives back the saved background: $(cat "$FAKE/wm/WorkspaceBack")"
+# undo gives back the theme and the colour around the picture, never an older picture: the wallpaper now showing stays
+rm -f "$U"
+printf '%s\n' '(spixmap, "/old/first.png", "#123456")' > "$FAKE/wm/WorkspaceBack"
+$PAL apply --no-terminal -q "$T/night.ppm" || fail "apply before the picture-keeping undo"
+printf '%s\n' '(fpixmap, "/new/second pic.png", "#abcdef")' > "$FAKE/wm/WorkspaceBack"           # the wallpaper changed since the backup
+$PAL undo -q || fail "undo with a newer picture"
+[ "$(cat "$FAKE/wm/WorkspaceBack")" = '(fpixmap, "/new/second pic.png", "#123456")' ] || fail "undo must keep the picture showing now and restore only the colour: $(cat "$FAKE/wm/WorkspaceBack")"
+printf '%s\n' '(solid, "#222222")' > "$FAKE/wm/WorkspaceBack"                                  # no picture at the first apply, one later
+$PAL apply --no-terminal -q "$T/night.ppm" || fail "apply before the second picture-keeping undo"
+printf '%s\n' '(cpixmap, "/later.png", "#010101")' > "$FAKE/wm/WorkspaceBack"
+$PAL undo -q || fail "undo with a picture set after a solid background"
+[ "$(cat "$FAKE/wm/WorkspaceBack")" = '(cpixmap, "/later.png", "#222222")' ] || fail "undo: solid colour back around a later picture: $(cat "$FAKE/wm/WorkspaceBack")"
 
 # Alacritty: asked only on a terminal; --terminal writes the colours and imports them once; undo takes it out
 AC="$T/config/alacritty"; mkdir -p "$AC"

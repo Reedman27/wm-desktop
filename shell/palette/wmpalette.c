@@ -593,6 +593,22 @@ static int export_palette(const WMPalette *p, const char *fmt, const char *src) 
 }
 
 /* ---------------------------------------------------------------- commands */
+/* The picture belongs to the wallpaper, not to the theme: undo must not bring back an older wallpaper (the one that
+ * was set when the first apply saved its backup) while a newer one is showing. When a picture is in WorkspaceBack now,
+ * keep it and its mode and take only the colour around it from the saved value. 1 and 'out' filled, or 0 (restore as saved). */
+static int keep_picture(const char *saved, char *out, size_t n) {
+    char cur[PATH_MAX * 2], it[3][PATH_MAX], old[3][PATH_MAX];
+    if (RUN(cur, sizeof cur, "wdread", "WindowMaker", "WorkspaceBack") || pl_split(cur, it, 3) < 2 || !strstr(it[0], "pixmap")) return 0;
+    int no = pl_split(saved, old, 3);
+    const char *color = "black";
+    if (no >= 3 && strstr(old[0], "pixmap") && old[2][0]) color = old[2];             /* (xpixmap, "file", colour) */
+    else if (no >= 2 && !strstr(old[0], "pixmap") && old[1][0]) color = old[1];       /* (solid, colour), or a gradient's first colour */
+    char qp[PATH_MAX + 8], qc[PATH_MAX + 8];
+    pl_quote(it[1], qp, sizeof qp); pl_quote(color, qc, sizeof qc);
+    snprintf(out, n, "(%.30s, %s, %s)", it[0], qp, qc);
+    return 1;
+}
+
 static int cmd_undo(void) {
     char up[PATH_MAX]; undo_path(up, sizeof up);
     FILE *f = fopen(up, "r");
@@ -606,6 +622,8 @@ static int cmd_undo(void) {
         *tab = 0; const char *key = line, *val = tab + 1;
         if (!*val) for (int i = 0; KEYS[i]; i++) if (!strcmp(KEYS[i], key)) val = DEFAULTS[i];
         if (!*val) continue;
+        char kept[PATH_MAX * 2 + 128];
+        if (!strcmp(key, "WorkspaceBack") && keep_picture(val, kept, sizeof kept)) val = kept;
         if (wdwrite(key, val)) rc = 1; else n++;
     }
     fclose(f);

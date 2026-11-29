@@ -69,8 +69,9 @@ static unsigned best_text(unsigned bg, unsigned light, unsigned dark) { return w
 int wmpal_from_rgb(const unsigned char *px, int w, int h, int bpp, int stride, WMPalMode mode, WMPalette *p) {
     memset(p, 0, sizeof *p);
     if (!px || w <= 0 || h <= 0 || (bpp != 3 && bpp != 4)) return -1;
-    long total = (long)w * h;
-    int step = 1; while (total / ((long)step * step) > MAXS) step++;
+    /* the sampling grid must hold at most MAXS points: count the grid itself (rounded up per axis), not w*h/step^2,
+     * or sizes like 2560x1440 overshoot and the loop below stops early, never looking at the bottom rows */
+    int step = 1; while ((long long)((w + step - 1) / step) * ((h + step - 1) / step) > MAXS) step++;
     Lab *s = malloc(sizeof *s * MAXS); unsigned *srgb = malloc(sizeof *srgb * MAXS);
     if (!s || !srgb) { free(s); free(srgb); return -1; }
     int n = 0;

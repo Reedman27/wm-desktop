@@ -218,8 +218,9 @@ restyles at once, and so do wmnotify, wmfiles, wmmediakeys and the wmwallpaper p
 
 It then asks whether Alacritty should match (`--terminal` / `--no-terminal` / `palette_terminal = ask|always|never`):
 yes writes `~/.config/alacritty/wm-palette.toml` and adds one `import` line to `alacritty.toml` (backed up first; open
-terminals update by themselves). `wmpalette undo` puts back the Window Maker values saved before the first apply and
-takes the Alacritty import out again. `palette_mode` (`auto|dark|light`) picks the style.
+terminals update by themselves). `wmpalette undo` puts back the Window Maker values saved before the first apply (the
+wallpaper picture that is showing stays; only the colour around it comes back) and takes the Alacritty import out
+again. `palette_mode` (`auto|dark|light`) picks the style.
 
 ### Themes — how wmnotify, wmfiles, wmmediakeys and wmwallpaper follow Window Maker
 Applying a Window Maker theme merges its keys into the `WindowMaker` defaults file, so that file *is* the active
