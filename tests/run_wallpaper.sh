@@ -179,6 +179,38 @@ $PAL undo > "$T/out" || fail "undo"
 [ "$(cat "$FAKE/wm/MenuTextBack")" = '(solid, "#445566")' ] && [ "$(cat "$FAKE/wm/HighlightColor")" = '"#abcdef"' ] || fail "undo did not restore"
 [ "$(cat "$FAKE/wm/FTitleBack")" = '(solid, black)' ] || fail "unset keys come back as Window Maker defaults"
 [ -f "$U" ] && fail "undo file should be gone"; $PAL undo | grep -q 'nothing to undo' || fail "second undo"
+# no setstyle above, so every key went through wdwrite; the style file was saved anyway
+STY="$T/gs/Library/WindowMaker/Styles/Wallpaper.style"
+grep -q '^  FTitleBack = (vgradient, ' "$STY" && ! grep -q WorkspaceBack "$STY" && head -1 "$STY" | grep -q '^/\*' || fail "style file: $(cat "$STY")"
+# with setstyle: the theme goes in through the style file in one go, only WorkspaceBack through wdwrite
+cat > "$T/bin/setstyle" <<'SEOF'
+#!/bin/sh
+[ "$1" = --no-fonts ] && [ -f "$2" ] || exit 1
+echo "setstyle $2" >> "$FAKE/log"
+sed -n 's/^  \([A-Za-z]*\) = \(.*\);$/\1 \2/p' "$2" | while read -r k v; do printf '%s\n' "$v" > "$FAKE/wm/$k"; done
+SEOF
+chmod +x "$T/bin/setstyle"; : > "$FAKE/log"
+$PAL apply --no-terminal --name "Night Sky" "$T/night.ppm" > "$T/out" || fail "apply with setstyle"
+grep -q "setstyle $T/gs/Library/WindowMaker/Styles/Night Sky.style" "$FAKE/log" && [ "$(grep -c '^wdwrite' "$FAKE/log")" = 1 ] && grep -q '^wdwrite WorkspaceBack' "$FAKE/log" || fail "setstyle path: $(cat "$FAKE/log")"
+grep -q "theme saved as .*Night Sky.style" "$T/out" || fail "message names the style: $(cat "$T/out")"
+grep -q '^(vgradient, "#' "$FAKE/wm/UTitleBack" || fail "UTitleBack via setstyle"
+$PAL apply --name ../x "$T/night.ppm" 2>/dev/null; [ $? = 2 ] || fail "--name must be a plain name"
+# a theme, not a colour dump: calm accent, neutral unfocused titles, readable text everywhere
+if command -v python3 >/dev/null; then python3 - "$FAKE/wm" <<'PEOF' || fail "theme tones"
+import sys, re, colorsys
+d = sys.argv[1]
+def cols(k): return [tuple(int(h[i:i+2], 16) / 255 for i in (0, 2, 4)) for h in re.findall(r'#([0-9a-f]{6})', open(d + '/' + k).read())]
+def lum(c): return sum(w * (v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4) for w, v in zip((0.2126, 0.7152, 0.0722), c))
+def cr(a, b): x, y = sorted((lum(a), lum(b))); return (y + 0.05) / (x + 0.05)
+sat = lambda c: colorsys.rgb_to_hls(*c)[2]
+for c in cols('FTitleBack'): assert sat(c) <= 0.47, ('accent too loud', c)
+for c in cols('UTitleBack') + cols('MenuTextBack'): assert sat(c) <= 0.12, ('not neutral', c)
+for back, text, r in (('FTitleBack', 'FTitleColor', 4.5), ('UTitleBack', 'UTitleColor', 4.5), ('MenuTitleBack', 'MenuTitleColor', 4.5),
+                      ('MenuTextBack', 'MenuTextColor', 7), ('MenuTextBack', 'MenuDisabledColor', 3), ('HighlightColor', 'HighlightTextColor', 4.5)):
+    for b in cols(back): assert cr(b, cols(text)[0]) >= r, (back, text, cr(b, cols(text)[0]))
+PEOF
+fi
+rm "$T/bin/setstyle"; $PAL undo -q >/dev/null
 # no picture in WorkspaceBack: a gradient from the palette instead, and no image means an error
 printf '%s\n' '(solid, black)' > "$FAKE/wm/WorkspaceBack"
 $PAL apply 2>"$T/err"; [ $? = 1 ] && grep -q 'has no picture' "$T/err" || fail "no image and no wallpaper"

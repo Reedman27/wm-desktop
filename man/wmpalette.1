@@ -27,12 +27,22 @@ display) or through \fBffmpeg\fR.
 .SH COMMANDS
 .TP
 .B apply
-(the default) Restyle Window Maker with \fBwdwrite\fR: \fBFTitleBack\fR/\fBMenuTitleBack\fR (accent gradient) and
-their colours, \fBPTitleBack\fR, \fBUTitleBack\fR and colours, \fBMenuTextBack\fR, \fBMenuTextColor\fR,
-\fBMenuDisabledColor\fR, \fBHighlightColor\fR, \fBHighlightTextColor\fR, \fBIconBack\fR, \fBIconTitleBack\fR,
-\fBIconTitleColor\fR, \fBResizebarBack\fR, the three \fBFrame*BorderColor\fR keys, \fBClipTitleColor\fR,
-\fBCClipTitleColor\fR and \fBWorkspaceBack\fR: the picture and its mode stay, the palette's background shows around
-it; without a picture it becomes a gradient. Window Maker applies the change by itself.
+(the default) Build a Window Maker theme from the palette and apply it. The palette's roles are toned for a
+theme: the accent's saturation is capped and its lightness kept in a band, gradients only shade it, unfocused
+title bars, resize bars and the menu body are nearly neutral greys tinted by the background, and every text
+colour is computed again for the toned colours (4.5:1 for titles and highlight, 7:1 for menu text).
+.IP
+The theme covers \fBFTitleBack\fR, \fBPTitleBack\fR, \fBUTitleBack\fR and their colours, \fBMenuTitleBack\fR
+(same as the focused title), \fBMenuTextBack\fR, \fBMenuTextColor\fR, \fBMenuDisabledColor\fR,
+\fBHighlightColor\fR, \fBHighlightTextColor\fR, \fBIconBack\fR, \fBIconTitleBack\fR, \fBIconTitleColor\fR,
+\fBResizebarBack\fR, the three \fBFrame*BorderColor\fR keys, \fBClipTitleColor\fR and \fBCClipTitleColor\fR. It is
+saved as ~/GNUstep/Library/WindowMaker/Styles/\fINAME\fR.style (\fB$WMAKER_USER_ROOT\fR honoured; \fINAME\fR is
+Wallpaper unless \fB\-\-name\fR says otherwise), so it appears in Window Maker's Styles menu like any other
+theme, and applied with \fBsetstyle \-\-no\-fonts\fR in one change. Without \fBsetstyle\fR, or when it fails, the
+keys are written one by one with \fBwdwrite\fR.
+.IP
+\fBWorkspaceBack\fR is not part of the style: it is set with \fBwdwrite\fR, keeping the picture and its mode with
+the palette's background around it; without a picture it becomes a gradient.
 .IP
 The first apply saves the previous values to \fB$XDG_STATE_HOME\fR/wm-desktop/palette-undo (default
 ~/.local/state); later applies keep that first backup.
@@ -65,8 +75,11 @@ Restyle Alacritty too, without asking.
 .B \-\-no\-terminal
 Leave Alacritty alone.
 .TP
+.BI \-\-name " STYLE"
+Save the theme as \fISTYLE\fR.style instead of Wallpaper.style (a plain name, no slashes).
+.TP
 .BR \-n ", " \-\-dry\-run
-Print the wdwrite commands instead of running them.
+Print the keys as wdwrite commands and the style file's path instead of applying anything.
 .TP
 .BR \-q ", " \-\-quiet
 Print nothing but errors.
@@ -82,4 +95,5 @@ status line), \fBalways\fR, \fBnever\fR.
 .BR wmwallpaper (1),
 .BR wmsettings (1),
 .BR wdwrite (1),
+.BR setstyle (1),
 .BR alacritty (5)

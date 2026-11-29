@@ -5,7 +5,11 @@
  *   wmpalette export json|xresources|css|alacritty [IMAGE]
  *   wmpalette undo                   put back the style that was there before the first apply
  * Options: --dark --light (else palette_mode), --terminal --no-terminal -y (else palette_terminal),
- *          -n (print the wdwrite commands instead of running them), -q (quiet).
+ *          --name STYLE (default Wallpaper), -n (print the wdwrite commands instead of running them), -q (quiet).
+ *
+ * The result is a theme, not a colour dump: the roles are toned (calm accent, shading gradients, neutral
+ * unfocused titles, a near-grey menu body), saved as Styles/NAME.style so it sits in Window Maker's Styles menu
+ * like any other theme, and applied with setstyle.
  *
  * IMAGE defaults to the picture in Window Maker's WorkspaceBack, i.e. the current wallpaper (wmwallpaper puts
  * a still of every wallpaper there). Every style key Window Maker draws with is written through its own wdwrite:
@@ -214,39 +218,115 @@ typedef struct { char key[40]; char val[PATH_MAX + 128]; } KV;
 static void mix_hex(unsigned c, char out[16]) { char h[8]; wmpal_hex(c, h); snprintf(out, 16, "\"%s\"", h); }
 static void tex2(const char *kind, unsigned a, unsigned b, char *out, size_t n) { char x[8], y[8]; wmpal_hex(a, x); wmpal_hex(b, y); snprintf(out, n, "(%s, \"%s\", \"%s\")", kind, x, y); }
 static void tex1(unsigned a, char *out, size_t n) { char x[8]; wmpal_hex(a, x); snprintf(out, n, "(solid, \"%s\")", x); }
-static unsigned lighten(unsigned c, int amt) {
-    int r = (int)(c >> 16 & 255) + amt, g = (int)(c >> 8 & 255) + amt, b = (int)(c & 255) + amt;
-    r = r < 0 ? 0 : r > 255 ? 255 : r; g = g < 0 ? 0 : g > 255 ? 255 : g; b = b < 0 ? 0 : b > 255 ? 255 : b;
-    return (unsigned)r << 16 | (unsigned)g << 8 | (unsigned)b;
+
+/* ---- turning the palette into a theme
+ * The palette's roles are picked for contrast; a window manager theme also needs restraint: a calm accent,
+ * gradients that only shade, neutral unfocused title bars and a menu body that is nearly grey. So the roles are
+ * toned here (saturation capped, lightness kept in a band) and the text colours computed again for the toned ones. */
+static void to_hsl(unsigned c, double *h, double *s, double *l) {
+    double r = (c >> 16 & 255) / 255.0, g = (c >> 8 & 255) / 255.0, b = (c & 255) / 255.0;
+    double mx = r > g ? (r > b ? r : b) : (g > b ? g : b), mn = r < g ? (r < b ? r : b) : (g < b ? g : b), d = mx - mn;
+    *l = (mx + mn) / 2; *h = 0; *s = 0;
+    if (d < 1e-9) return;
+    *s = *l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+    *h = mx == r ? (g - b) / d + (g < b ? 6 : 0) : mx == g ? (b - r) / d + 2 : (r - g) / d + 4;
+    *h /= 6;
+}
+static double hue2(double p, double q, double t) {
+    if (t < 0) t += 1;
+    if (t > 1) t -= 1;
+    if (t < 1.0 / 6) return p + (q - p) * 6 * t;
+    if (t < 0.5) return q;
+    if (t < 2.0 / 3) return p + (q - p) * (2.0 / 3 - t) * 6;
+    return p;
+}
+static unsigned from_hsl(double h, double s, double l) {
+    l = l < 0 ? 0 : l > 1 ? 1 : l; s = s < 0 ? 0 : s > 1 ? 1 : s;
+    double r = l, g = l, b = l;
+    if (s > 1e-9) { double q = l < 0.5 ? l * (1 + s) : l + s - l * s, pp = 2 * l - q; r = hue2(pp, q, h + 1.0 / 3); g = hue2(pp, q, h); b = hue2(pp, q, h - 1.0 / 3); }
+    return (unsigned)(r * 255 + 0.5) << 16 | (unsigned)(g * 255 + 0.5) << 8 | (unsigned)(b * 255 + 0.5);
+}
+static double clampd(double v, double lo, double hi) { return v < lo ? lo : v > hi ? hi : v; }
+/* the colour with its saturation capped and its lightness moved into [lo, hi] */
+static unsigned tone(unsigned c, double smax, double lo, double hi) { double h, s, l; to_hsl(c, &h, &s, &l); return from_hsl(h, s > smax ? smax : s, clampd(l, lo, hi)); }
+static unsigned shade(unsigned c, double dl) { double h, s, l; to_hsl(c, &h, &s, &l); return from_hsl(h, s, l + dl); }
+/* white-ish or black-ish text, whichever reads better on both ends of a gradient */
+static unsigned text_on(unsigned a, unsigned b) {
+    const unsigned W = 0xf4f4f4, K = 0x161616;
+    double w = wmpal_contrast(W, a) < wmpal_contrast(W, b) ? wmpal_contrast(W, a) : wmpal_contrast(W, b);
+    double k = wmpal_contrast(K, a) < wmpal_contrast(K, b) ? wmpal_contrast(K, a) : wmpal_contrast(K, b);
+    return w >= k ? W : K;
+}
+/* move c's lightness away from bg until the ratio is met */
+static unsigned readable(unsigned c, unsigned bg, double ratio) {
+    double h, s, l; to_hsl(c, &h, &s, &l);
+    int up = wmpal_luminance(bg) < 0.18;
+    for (int i = 0; i < 60 && wmpal_contrast(c, bg) < ratio; i++) { l += up ? 0.015 : -0.015; c = from_hsl(h, s, l); }
+    return c;
 }
 
-/* the key = value pairs for a palette; 'wall' is the picture when it is the wallpaper ("" otherwise) */
+typedef struct {
+    unsigned ftop, fbot, ftext;          /* focused title, menu title */
+    unsigned ptop, pbot;                 /* owner of the focused window */
+    unsigned utop, ubot, utext;          /* unfocused title, resize bar */
+    unsigned menu, mtext, mdis;          /* menu body */
+    unsigned hi, hitext;                 /* selection */
+    unsigned itop, ibot, ititle, ititext;/* icon tiles and their titles */
+    unsigned border;
+} Theme;
+
+static void make_theme(const WMPalette *p, Theme *t) {
+    int d = p->dark;
+    unsigned acc = d ? tone(p->accent, 0.45, 0.30, 0.42) : tone(p->accent, 0.45, 0.38, 0.50);
+    t->ftop = shade(acc, 0.05); t->fbot = shade(acc, -0.05);
+    t->ftext = text_on(t->ftop, t->fbot);
+    /* mid-tone accents read poorly with both: move the bar away from the text until it does */
+    for (int i = 0; i < 40 && (wmpal_contrast(t->ftext, t->ftop) < 4.5 || wmpal_contrast(t->ftext, t->fbot) < 4.5); i++) {
+        double dl = wmpal_luminance(t->ftext) > 0.5 ? -0.015 : 0.015;
+        acc = shade(acc, dl); t->ftop = shade(acc, 0.05); t->fbot = shade(acc, -0.05);
+    }
+    t->ptop = tone(shade(acc, -0.05), 0.28, 0, 1); t->pbot = shade(t->ptop, -0.05);
+    unsigned base = d ? tone(p->bg2, 0.10, 0.17, 0.22) : tone(p->bg2, 0.10, 0.84, 0.89);
+    t->menu = base;
+    t->mtext = readable(d ? 0xe6e6e6 : 0x1e1e1e, base, 7.0);
+    t->mdis = readable(d ? tone(base, 0.08, 0.45, 0.45) : tone(base, 0.08, 0.55, 0.55), base, 3.0);
+    t->utop = d ? shade(base, 0.10) : shade(base, -0.08); t->ubot = d ? shade(base, 0.05) : shade(base, -0.13);
+    t->utext = readable(d ? 0xb4b4b4 : 0x3c3c3c, t->utop, 4.5); t->utext = readable(t->utext, t->ubot, 4.5);
+    t->hi = d ? tone(p->accent2, 0.50, 0.42, 0.50) : tone(p->accent2, 0.50, 0.48, 0.58);
+    t->hitext = text_on(t->hi, t->hi);
+    for (int i = 0; i < 40 && wmpal_contrast(t->hitext, t->hi) < 4.5; i++) t->hi = shade(t->hi, wmpal_luminance(t->hitext) > 0.5 ? -0.015 : 0.015);
+    t->itop = shade(base, d ? 0.07 : 0.04); t->ibot = shade(base, d ? -0.05 : -0.08);
+    t->ititle = t->fbot; t->ititext = t->ftext;
+    t->border = d ? tone(base, 0.10, 0.05, 0.05) : tone(base, 0.10, 0.30, 0.30);
+}
+
+/* the key = value pairs; 'wall' is the picture when it is the wallpaper ("" otherwise) */
 static int style_for(const WMPalette *p, const char *wall, KV *kv) {
     int n = 0;
+    Theme t; make_theme(p, &t);
 #define SET(k, ...) do { snprintf(kv[n].key, sizeof kv[n].key, "%s", k); __VA_ARGS__; n++; } while (0)
-    unsigned utext = wmpal_contrast(p->muted, p->surface) >= 3.0 ? p->muted : p->fg;
-    SET("FTitleBack", tex2("vgradient", p->accent, p->accent_dark, kv[n].val, sizeof kv[n].val));
-    SET("FTitleColor", mix_hex(p->accent_text, kv[n].val));
-    SET("PTitleBack", tex2("vgradient", p->accent_dark, lighten(p->accent_dark, -18), kv[n].val, sizeof kv[n].val));
-    SET("PTitleColor", mix_hex(p->accent_text, kv[n].val));
-    SET("UTitleBack", tex2("vgradient", lighten(p->surface, p->dark ? 10 : 8), p->surface, kv[n].val, sizeof kv[n].val));
-    SET("UTitleColor", mix_hex(utext, kv[n].val));
-    SET("MenuTitleBack", tex2("vgradient", p->accent, p->accent_dark, kv[n].val, sizeof kv[n].val));
-    SET("MenuTitleColor", mix_hex(p->accent_text, kv[n].val));
-    SET("MenuTextBack", tex1(p->bg2, kv[n].val, sizeof kv[n].val));
-    SET("MenuTextColor", mix_hex(p->fg, kv[n].val));
-    SET("MenuDisabledColor", mix_hex(p->muted, kv[n].val));
-    SET("HighlightColor", mix_hex(p->accent2, kv[n].val));
-    SET("HighlightTextColor", mix_hex(p->accent2_text, kv[n].val));
-    SET("IconBack", tex2("dgradient", p->bg2, p->bg, kv[n].val, sizeof kv[n].val));
-    SET("IconTitleBack", mix_hex(p->accent_dark, kv[n].val));
-    SET("IconTitleColor", mix_hex(p->accent_text, kv[n].val));
-    SET("ResizebarBack", tex1(p->surface, kv[n].val, sizeof kv[n].val));
-    SET("FrameBorderColor", mix_hex(p->bg, kv[n].val));
-    SET("FrameFocusedBorderColor", mix_hex(p->accent_dark, kv[n].val));
-    SET("FrameSelectedBorderColor", mix_hex(p->accent2, kv[n].val));
-    SET("ClipTitleColor", mix_hex(p->fg, kv[n].val));
-    SET("CClipTitleColor", mix_hex(p->muted, kv[n].val));
+    SET("FTitleBack", tex2("vgradient", t.ftop, t.fbot, kv[n].val, sizeof kv[n].val));
+    SET("FTitleColor", mix_hex(t.ftext, kv[n].val));
+    SET("PTitleBack", tex2("vgradient", t.ptop, t.pbot, kv[n].val, sizeof kv[n].val));
+    SET("PTitleColor", mix_hex(text_on(t.ptop, t.pbot), kv[n].val));
+    SET("UTitleBack", tex2("vgradient", t.utop, t.ubot, kv[n].val, sizeof kv[n].val));
+    SET("UTitleColor", mix_hex(t.utext, kv[n].val));
+    SET("MenuTitleBack", tex2("vgradient", t.ftop, t.fbot, kv[n].val, sizeof kv[n].val));
+    SET("MenuTitleColor", mix_hex(t.ftext, kv[n].val));
+    SET("MenuTextBack", tex1(t.menu, kv[n].val, sizeof kv[n].val));
+    SET("MenuTextColor", mix_hex(t.mtext, kv[n].val));
+    SET("MenuDisabledColor", mix_hex(t.mdis, kv[n].val));
+    SET("HighlightColor", mix_hex(t.hi, kv[n].val));
+    SET("HighlightTextColor", mix_hex(t.hitext, kv[n].val));
+    SET("IconBack", tex2("dgradient", t.itop, t.ibot, kv[n].val, sizeof kv[n].val));
+    SET("IconTitleBack", mix_hex(t.ititle, kv[n].val));
+    SET("IconTitleColor", mix_hex(t.ititext, kv[n].val));
+    SET("ResizebarBack", tex1(t.ubot, kv[n].val, sizeof kv[n].val));
+    SET("FrameBorderColor", mix_hex(t.border, kv[n].val));
+    SET("FrameFocusedBorderColor", mix_hex(t.border, kv[n].val));
+    SET("FrameSelectedBorderColor", mix_hex(t.hi, kv[n].val));
+    SET("ClipTitleColor", mix_hex(readable(t.mtext, t.itop, 4.5), kv[n].val));
+    SET("CClipTitleColor", mix_hex(readable(t.mdis, t.itop, 3.0), kv[n].val));
     /* the workspace: keep the picture and its mode, the palette's background shows around it; no picture = a gradient */
     {
         char cur[PATH_MAX * 2], it[3][PATH_MAX], bg[8]; wmpal_hex(p->bg, bg);
@@ -257,7 +337,7 @@ static int style_for(const WMPalette *p, const char *wall, KV *kv) {
         } else if (*wall) {
             char q[PATH_MAX + 8]; pl_quote(wall, q, sizeof q);
             SET("WorkspaceBack", snprintf(kv[n].val, sizeof kv[n].val, "(fpixmap, %s, \"%s\")", q, bg));
-        } else SET("WorkspaceBack", tex2("vgradient", p->bg2, p->bg, kv[n].val, sizeof kv[n].val));
+        } else SET("WorkspaceBack", tex2("vgradient", t.menu, p->bg, kv[n].val, sizeof kv[n].val));
     }
 #undef SET
     return n;
@@ -269,6 +349,40 @@ static int wdwrite(const char *key, const char *val) {
     if (r == 127) { fputs("wmpalette: wdwrite not found (it comes with Window Maker)\n", stderr); return -1; }
     if (r) { fprintf(stderr, "wmpalette: wdwrite failed for %s\n", key); return -1; }
     return 0;
+}
+
+/* $WMAKER_USER_ROOT (or ~/GNUstep)/Library/WindowMaker/Styles/NAME.style */
+static void style_path(const char *name, char *out, size_t n) {
+    const char *r = getenv("WMAKER_USER_ROOT"), *h = getenv("HOME");
+    char root[PATH_MAX]; if (r && *r) snprintf(root, sizeof root, "%s", r); else snprintf(root, sizeof root, "%s/GNUstep", h ? h : "");
+    snprintf(out, n, "%.3000s/Library/WindowMaker/Styles/%.200s.style", root, name);
+}
+static int mkdir_p(const char *path);
+/* Write the theme as a Window Maker style (it then shows up in the Styles menu like any theme) and apply it with
+ * setstyle, all keys in one change. Without setstyle, or when it fails, every key goes through wdwrite.
+ * WorkspaceBack is not part of the style (the picture belongs to the wallpaper, not the theme). */
+static int apply_style(const KV *kv, int n, const char *name, const char *src, char *path, size_t pn) {
+    style_path(name, path, pn);
+    int rc = 0;
+    if (dry) { for (int i = 0; i < n; i++) printf("wdwrite WindowMaker %s '%s'\n", kv[i].key, kv[i].val); printf("style: %s\n", path); return 0; }
+    char dir[PATH_MAX]; snprintf(dir, sizeof dir, "%s", path); char *sl = strrchr(dir, '/'); if (sl) *sl = 0;
+    int have_file = 0;
+    if (!mkdir_p(dir)) {
+        char tmp[PATH_MAX + 8]; snprintf(tmp, sizeof tmp, "%s.new", path);
+        FILE *f = fopen(tmp, "w");
+        if (f) {
+            fprintf(f, "/* Window Maker style made by wmpalette from %s */\n{\n", src);
+            for (int i = 0; i < n; i++) if (strcmp(kv[i].key, "WorkspaceBack")) fprintf(f, "  %s = %s;\n", kv[i].key, kv[i].val);
+            fputs("}\n", f);
+            have_file = !fclose(f) && !rename(tmp, path);
+            if (!have_file) unlink(tmp);
+        }
+    }
+    if (!have_file) fprintf(stderr, "wmpalette: could not save %s; applying the keys one by one\n", path);
+    int done = have_file && !RUN(NULL, 0, "setstyle", "--no-fonts", path);
+    for (int i = 0; i < n; i++)
+        if (!done || !strcmp(kv[i].key, "WorkspaceBack")) if (wdwrite(kv[i].key, kv[i].val)) { rc = 1; if (i == 0) break; }
+    return rc;
 }
 
 static void state_dir(char *out, size_t n) {
@@ -518,11 +632,12 @@ static void usage(FILE *f) {
           "       wmpalette print|show [IMAGE]             the palette as text / as colour swatches\n"
           "       wmpalette export json|xresources|css|alacritty [IMAGE]\n"
           "       wmpalette undo                           the style from before the first apply\n"
-          "options: --dark --light  --terminal --no-terminal -y  -n (dry run)  -q\n", f);
+          "options: --dark --light  --terminal --no-terminal -y  --name STYLE (default Wallpaper)  -n (dry run)  -q\n", f);
 }
 
 int main(int argc, char **argv) {
     WMPalMode mode = WMPAL_AUTO; int term = -1, mode_set = 0;
+    const char *style_name = "Wallpaper";
     const char *pos[4]; int np = 0;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -531,6 +646,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--terminal") || !strcmp(a, "-y") || !strcmp(a, "--yes")) term = 1;
         else if (!strcmp(a, "--no-terminal")) term = 0;
         else if (!strcmp(a, "-n") || !strcmp(a, "--dry-run")) dry = 1;
+        else if (!strcmp(a, "--name") && i + 1 < argc) { style_name = argv[++i]; if (!*style_name || strchr(style_name, '/') || style_name[0] == '.') { fputs("wmpalette: --name takes a plain name\n", stderr); return 2; } }
         else if (!strcmp(a, "-q") || !strcmp(a, "--quiet")) quiet = 1;
         else if (!strcmp(a, "-h") || !strcmp(a, "--help")) { usage(stdout); return 0; }
         else if (!strcmp(a, "--")) { while (++i < argc && np < 4) pos[np++] = argv[i]; }
@@ -565,9 +681,9 @@ int main(int argc, char **argv) {
     char abs[PATH_MAX]; if (!realpath(img, abs)) snprintf(abs, sizeof abs, "%s", img);
     if (backup()) return 1;
     KV kv[32]; int n = style_for(&p, is_wall ? abs : "", kv), rc = 0;
-    for (int i = 0; i < n; i++) if (wdwrite(kv[i].key, kv[i].val)) { rc = 1; if (i == 0) break; }
-    if (rc) return 1;
-    if (!quiet && !dry) printf("Window Maker restyled from %s (%s, %d keys). Undo: wmpalette undo\n", img, p.dark ? "dark" : "light", n);
+    char sp[PATH_MAX];
+    if (apply_style(kv, n, style_name, img, sp, sizeof sp)) return 1;
+    if (!quiet && !dry) printf("Window Maker restyled from %s (%s, %d keys); theme saved as %s. Undo: wmpalette undo\n", img, p.dark ? "dark" : "light", n, sp);
     if (want_terminal(term) && apply_alacritty(&p, abs)) rc = 1;
     return rc;
 }

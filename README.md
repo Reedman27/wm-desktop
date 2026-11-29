@@ -205,12 +205,16 @@ hides it (Window Maker's own background does not).
     wmpalette apply ~/Pictures/x.jpg --light
     wmpalette show              # the palette as colour swatches in the terminal
     wmpalette export json|xresources|css|alacritty
+    wmpalette --name Sakura     # keep this one as Styles/Sakura.style
     wmpalette undo              # the style from before the first apply
-Takes the main colours of the picture (k-means in CIELAB, deterministic) and writes **every** Window Maker style key
-through `wdwrite`: focused, owner and unfocused title bars, menu title and body, disabled text, highlight, icon tiles
-and icon titles, resize bars, the three frame border colours, Clip titles, and the colour around the wallpaper in
-`WorkspaceBack`. Text colours are pushed until they pass WCAG contrast (7:1 menu text, 4.5:1 titles, highlight and
-terminal colours). Window Maker restyles at once, and so do wmnotify, wmfiles, wmmediakeys and the wmwallpaper picker.
+Takes the main colours of the picture (k-means in CIELAB, deterministic) and builds a real Window Maker **theme** from
+them, not a colour dump: a calm accent (saturation capped, lightness kept in a band) with gradients that only shade
+it, near-neutral unfocused title bars, resize bars and menu body, menu titles matching the focused title, and every
+text colour recomputed to pass WCAG contrast (7:1 menu text, 4.5:1 titles and highlight). The theme is saved as
+`~/GNUstep/Library/WindowMaker/Styles/Wallpaper.style` (`--name NAME` for another name), so it shows up in the
+Styles menu next to your other themes, and applied with `setstyle --no-fonts` in one go (`wdwrite` key by key if
+`setstyle` is missing). The colour around the wallpaper in `WorkspaceBack` follows the palette too. Window Maker
+restyles at once, and so do wmnotify, wmfiles, wmmediakeys and the wmwallpaper picker.
 
 It then asks whether Alacritty should match (`--terminal` / `--no-terminal` / `palette_terminal = ask|always|never`):
 yes writes `~/.config/alacritty/wm-palette.toml` and adds one `import` line to `alacritty.toml` (backed up first; open
@@ -329,6 +333,6 @@ Everything else consumes this; nothing else scans application directories.
 - A screenshot of a themed notification and `wmfiles` was looked at (Window Maker's default grey-blue menu colours).
 - Generated tiles and the `wmfiles` icon were rendered with ImageMagick/rsvg and looked at; I have **not** seen anything inside a running Window Maker (its XPM/PNG loaders and menu/defaults formats were checked by reading its source).
 - **Not tested:** every tool against a *running* Window Maker, `wmwallpaper` with the real linux-wallpaperengine and a real
-  Steam library (only fakes and Wallpaper Engine's documented layout), `wmpalette` with the real `wdwrite`, `wmmediakeys` with real PipeWire/PulseAudio/ALSA, real players and a real
+  Steam library (only fakes and Wallpaper Engine's documented layout), `wmpalette` with the real `wdwrite`/`setstyle`, `wmmediakeys` with real PipeWire/PulseAudio/ALSA, real players and a real
   laptop backlight (only fakes that print what those tools print), the real brightnessctl, `wmgfx` on real hardware (only fake `/sys` data), `wmsettings apply` (needs `wdwrite`), real application notification clients other than `gdbus`, non-Latin glyphs on a machine with CJK fonts, input methods (XIM) in wmfiles, and the wmfiles context menu and drag-and-drop with a real pointer under a real window manager (tests use synthetic events).
 - License: MIT (see `LICENSE`). Reference projects keep their own terms (Window Maker is GPL-2.0-or-later).
