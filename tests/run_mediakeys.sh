@@ -103,12 +103,17 @@ grep -q 'set-mute @DEFAULT_AUDIO_SOURCE@ toggle' "$FAKE/log" || fail "mic-mute m
 reset; $S set mediakeys_audio pactl >/dev/null
 [ "$($M volume-up)" = "Volume 45%" ] || fail "pactl volume-up: $(cat "$FAKE/log")"
 grep -q '^pactl set-sink-volume @DEFAULT_SINK@ 45%' "$FAKE/log" || fail "pactl set-sink-volume call"
-$S set mediakeys_audio auto >/dev/null; mv "$T/bin/wpctl" "$T/wpctl.off"
-reset; $M status | grep -q '(pactl)' || fail "auto must fall back to pactl"; mv "$T/wpctl.off" "$T/bin/wpctl"
+# "Gone" tools are shadowed by stubs that fail like a missing command, not moved away: PATH still has /usr/bin,
+# and a real wpctl, pactl or amixer there would otherwise be found and the test would depend on this machine.
+mkdir "$T/off"
+gone() { for t; do if [ -e "$T/bin/$t" ]; then mv "$T/bin/$t" "$T/off/$t"; fi; printf '#!/bin/sh\nexit 127\n' > "$T/bin/$t"; chmod +x "$T/bin/$t"; done; }
+back() { for t; do rm -f "$T/bin/$t"; if [ -e "$T/off/$t" ]; then mv "$T/off/$t" "$T/bin/$t"; fi; done; }
+$S set mediakeys_audio auto >/dev/null; gone wpctl amixer
+reset; $M status | grep -q '(pactl)' || fail "auto must fall back to pactl"; back wpctl amixer
 # no sound tool at all
-mkdir "$T/off"; mv "$T/bin/wpctl" "$T/bin/pactl" "$T/off/"
+gone wpctl pactl amixer
 $M volume-up | grep -q 'No audio control found' || fail "missing sound tools must be reported"
-mv "$T/off/wpctl" "$T/off/pactl" "$T/bin/"
+back wpctl pactl amixer
 # media keys
 reset; [ "$($M play-pause)" = "Playing 1:23: Some Artist - Some Song" ] || fail "play-pause output: $($M play-pause)"
 grep -q '^playerctl play-pause' "$FAKE/log" || fail "play-pause must call playerctl"
