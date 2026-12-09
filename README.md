@@ -1,19 +1,41 @@
-# wm-desktop — modern add-ons for Window Maker
+# wm-desktop
 
-Small programs that run *beside* stock Window Maker and add features it lacks: an app menu that
-knows Flatpak, safe launching, notifications, a file browser, multimedia keys, Wallpaper Engine wallpapers, a
-theme taken from your wallpaper, tear-free graphics setup. They never
-patch or replace Window Maker, and there is no session manager: start Window Maker the way you do now.
+[![CI](https://github.com/Reedman27/wm-desktop/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Reedman27/wm-desktop/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Language: C99](https://img.shields.io/badge/language-C99-555555)
 
-**Scope right now: Window Maker on X11 only.** Wayland/wlmaker and NEXTSPACE are set aside (the
-Wayland menu backend is in git history, commit 1). Window Maker's own source is the reference.
+**wm-desktop is a set of modern add-ons for Window Maker.** Small programs run
+*beside* stock Window Maker and add features it lacks: an app menu that knows
+Flatpak, safe launching, notifications, a file browser, multimedia keys,
+Wallpaper Engine wallpapers, a theme taken from your wallpaper, and tear-free
+graphics setup. They never patch or replace Window Maker, and there is no
+session manager: start Window Maker the way you do now.
 
-Plain C99, no autotools. Needs libc and Xlib. `wmnotify`, `wmfiles`, `wmmediakeys` and `wmwallpaper` also need Xft (as Window Maker does) and `wmnotify` needs libdbus-1; libXinerama is optional (`wmmediakeys` then shows its display on the monitor with the pointer); `make` skips what it cannot build.
-libwraster (`wrlib`, shipped with Window Maker) is optional: with it gradients are exact and notification icons load (PNG/XPM); without it gradients degrade to two colours and icons are skipped. No systemd, no Flatpak requirement, no GNOME/KDE libraries.
+| | |
+|---|---|
+| **Use it** | [Build](#build), then follow [Using it](#using-it) (start with `wmmenud`) |
+| **Install it** | Gentoo ebuilds and Chimera cports in [reedman-overlay](https://github.com/Reedman27/reedman-overlay) |
+| **Build on it** | [Internals](#internals) · [Contributing](CONTRIBUTING.md) · [Verification status](#verification-status-honest) |
+
+**Scope right now: Window Maker on X11 only.** Wayland/wlmaker and NEXTSPACE are
+set aside (the Wayland menu backend is in git history, commit 1). Window Maker's
+own source is the reference.
+
+**Tech stack:** plain C99, no autotools. Needs libc and Xlib. `wmnotify`,
+`wmfiles`, `wmmediakeys` and `wmwallpaper` also need Xft (as Window Maker does)
+and `wmnotify` needs libdbus-1; libXinerama is optional (`wmmediakeys` then
+shows its display on the monitor with the pointer); `make` skips what it cannot
+build. libwraster (`wrlib`, shipped with Window Maker) is optional: with it
+gradients are exact and notification icons load (PNG/XPM); without it gradients
+degrade to two colours and icons are skipped. No systemd, no Flatpak
+requirement, no GNOME/KDE libraries.
 
 ![wmnotify and wmfiles under three Window Maker themes](docs/screenshots/gallery.png)
 
-*The same programs under three themes (`docs/make-screenshots.sh` regenerates the pictures; full size in `docs/screenshots/`).*
+<sub>The same programs under three themes (`docs/make-screenshots.sh`
+regenerates the pictures; full size in `docs/screenshots/`).</sub>
+
+---
 
 ## Build
     make                      # builds into ./build
@@ -26,6 +48,8 @@ libwraster (`wrlib`, shipped with Window Maker) is optional: with it gradients a
 Gentoo: an ebuild overlay with USE flags is maintained separately; see `CONTRIBUTING.md` for the build switches it relies on.
 
 Nothing is installed or written outside the project unless you run `make install` or the tools below.
+
+---
 
 ## Using it
 
@@ -263,6 +287,8 @@ file up first, and leaves every other line alone, so your own entries (dockapps,
     wmgfx autostart              # prints: picom --daemon  (put it in your autostart)
 Needs picom installed separately. Window Maker has no compositor of its own; this makes picom's vsync work with it.
 
+---
+
 ## Development
 GitHub Actions (`.github/workflows/ci.yml`) runs `make check` and `make sanitize`, plus variants built without
 libwraster, without libdbus, without Xft and without libXinerama, to keep the optional-dependency paths compiling.
@@ -304,6 +330,8 @@ Everything else consumes this; nothing else scans application directories.
 - Data dirs that do not exist at daemon start are found by a 60-second timer, unless their parent is missing too.
 - Icons: scaled (`@2x`) directories are ignored; the generated tile supports Latin letters and digits only (anything else shows `#`); SVG rendering needs one of the converters above, otherwise such apps get the generated tile.
 
+---
+
 ## File safety and platform notes
 - **Linux only.** wm-desktop uses inotify and Linux file-system calls. Other Unixes are not supported.
 - **Nothing is ever overwritten.** Rename, move, trash and restore use `renameat2(RENAME_NOREPLACE)`, so a name that appears
@@ -337,3 +365,48 @@ Everything else consumes this; nothing else scans application directories.
   Steam library (only fakes and Wallpaper Engine's documented layout), `wmpalette` with the real `wdwrite`/`setstyle`, `wmmediakeys` with real PipeWire/PulseAudio/ALSA, real players and a real
   laptop backlight (only fakes that print what those tools print), the real brightnessctl, `wmgfx` on real hardware (only fake `/sys` data), `wmsettings apply` (needs `wdwrite`), real application notification clients other than `gdbus`, non-Latin glyphs on a machine with CJK fonts, input methods (XIM) in wmfiles, and the wmfiles context menu and drag-and-drop with a real pointer under a real window manager (tests use synthetic events).
 - License: MIT (see `LICENSE`). Reference projects keep their own terms (Window Maker is GPL-2.0-or-later).
+
+---
+
+## Development & AI Assistance
+
+wm-desktop was developed with substantial assistance from Anthropic's Claude AI
+models.
+
+These models assisted with software architecture, implementation, debugging,
+code reviews, testing, documentation, and ongoing development.
+
+The project is maintained by Reedman27, who directs development, makes project
+decisions, reviews changes, and tests the results.
+
+AI-assisted development is an important part of the project's workflow, with
+changes subject to testing and review.
+
+*wm-desktop is an independent project. It is not affiliated with, sponsored by,
+or endorsed by Anthropic.*
+
+---
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. Start with
+[CONTRIBUTING.md](CONTRIBUTING.md); run `make check` (and `make sanitize`)
+before sending a PR.
+
+## Bugs and support
+
+- **Found a bug or have an idea?** [Open an issue](https://github.com/Reedman27/wm-desktop/issues).
+- wm-desktop is a personal project maintained in spare time. Help is best-effort
+  and there's no support SLA.
+
+## Project status
+
+wm-desktop is actively developed and changes often. Read the
+[verification status](#verification-status-honest) above for what has and
+hasn't been tested on real hardware.
+
+## License and credits
+
+wm-desktop is released under the [MIT License](LICENSE). © 2026 Reedman27.
+Window Maker itself is GPL-2.0-or-later and is used as a reference only; it is
+never patched or replaced.
