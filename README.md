@@ -82,6 +82,8 @@ menu as an external submenu:
     wmapps skipped                               # .desktop files that are broken, with the reason
     wmapps icons [--size 64]                     # the icon every app gets, and where it came from
 `launch` takes an app ID (or a `StartupWMClass`). Use it for keybindings in WPrefs, e.g. `wmapps launch firefox`.
+Every command also takes `--dir D` (an extra data directory to scan first, highest priority) and
+`--desktop NAME` (the desktop name used for `OnlyShowIn`/`NotShowIn` filtering).
 
 ### 3. wmdock — help for Window Maker's own Dock
     wmdock list                       # running windows -> which app they belong to (tab separated)
@@ -227,6 +229,7 @@ hides it (Window Maker's own background does not).
 ### 9. wmpalette — your theme from your wallpaper
     wmpalette                   # restyle Window Maker from the current wallpaper, then: "Make Alacritty match? [y/N]"
     wmpalette apply ~/Pictures/x.jpg --light
+    wmpalette print             # the palette as plain text
     wmpalette show              # the palette as colour swatches in the terminal
     wmpalette export json|xresources|css|alacritty
     wmpalette --name Sakura     # keep this one as Styles/Sakura.style
@@ -244,7 +247,8 @@ It then asks whether Alacritty should match (`--terminal` / `--no-terminal` / `p
 yes writes `~/.config/alacritty/wm-palette.toml` and adds one `import` line to `alacritty.toml` (backed up first; open
 terminals update by themselves). `wmpalette undo` puts back the Window Maker values saved before the first apply (the
 wallpaper picture that is showing stays; only the colour around it comes back) and takes the Alacritty import out
-again. `palette_mode` (`auto|dark|light`) picks the style.
+again. `palette_mode` (`auto|dark|light`) picks the style. `--dark` / `--light` override it for one run, `-y` (`--yes`) is short for
+`--terminal`, `-n` (`--dry-run`) shows what would change without writing anything, and `-q` keeps it quiet.
 
 ### Themes — how wmnotify, wmfiles, wmmediakeys and wmwallpaper follow Window Maker
 Applying a Window Maker theme merges its keys into the `WindowMaker` defaults file, so that file *is* the active
