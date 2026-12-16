@@ -1,5 +1,7 @@
 # wm-desktop
 
+> **If you are reading this on Forgejo, you cannot commit or do anything here, as these repositories are mirrors. Go to [https://github.com/Reedman27/wm-desktop](https://github.com/Reedman27/wm-desktop) instead.**
+
 [![CI](https://github.com/Reedman27/wm-desktop/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Reedman27/wm-desktop/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Language: C99](https://img.shields.io/badge/language-C99-555555)
