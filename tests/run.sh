@@ -113,6 +113,13 @@ $D apply-icons 2>/dev/null && fail "apply-icons: must refuse an unparseable file
 cmp -s "$AF" "$A/before"                                               || fail "apply-icons: touched an unparseable file"
 rm -f "$AF"; $D apply-icons 2>/dev/null                                || fail "apply-icons: creating a new file failed"
 [ "$(grep -c ' = { Icon = ' "$AF")" -eq 5 ]                            || fail "apply-icons: new file entries"
+# Window Maker treats entry names case-insensitively: an existing entry spelled with other capitals (quoted or bare)
+# is the same entry, and adding a second spelling would silently replace the user's.
+printf '{\n  GNOME-CALCULATOR.gnome-calculator = { Icon = "/mine.png"; };\n  "HTOP.htop" = { Icon = "/mine2.png"; };\n}\n' > "$AF"
+$D apply-icons 2>/dev/null                                             || fail "apply-icons (case) failed"
+[ "$(grep -ci 'gnome-calculator\.gnome-calculator"\{0,1\} = ' "$AF")" -eq 1 ] || fail "apply-icons: added a case-only duplicate of a bare entry: $(cat "$AF")"
+[ "$(grep -ci 'htop\.htop"\{0,1\} = ' "$AF")" -eq 1 ]               || fail "apply-icons: added a case-only duplicate of a quoted entry"
+grep -q '/mine.png' "$AF" && grep -q '/mine2.png' "$AF"                || fail "apply-icons: lost the user's differently-cased entries"
 rm -rf "$A"; unset WMAKER_USER_ROOT WMDOCK_APPDIR
 echo "all apply-icons tests passed"
 
