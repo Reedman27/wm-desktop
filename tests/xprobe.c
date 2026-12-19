@@ -7,7 +7,8 @@
  *   xprobe click ID X Y [BTN[+ctrl][+shift]]   synthetic click (default left) at window coordinates
  *   xprobe drag ID X1 Y1 X2 Y2 [ctrl]          left press at 1, motion, release at 2
  *   xprobe enter|leave ID        synthetic pointer enter / leave (hover)
- *   xprobe key ID KEYSYM         synthetic key press + release, e.g. Down, q, ctrl+c */
+ *   xprobe key ID KEYSYM         synthetic key press + release, e.g. Down, q, ctrl+c
+ *   xprobe command CLASS         WM_COMMAND of the first root child with that WM_CLASS class, arguments joined by '|' */
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
@@ -88,6 +89,18 @@ int main(int argc, char **argv) {
             XSendEvent(d, w, True, press ? KeyPressMask : KeyReleaseMask, &e);
         }
         XSync(d, False);
+    } else if (!strcmp(argv[1], "command")) {
+        Window root = DefaultRootWindow(d), r, p, *kids; unsigned n; rc = 1;
+        if (XQueryTree(d, root, &r, &p, &kids, &n))
+            for (unsigned i = 0; i < n && rc; i++) {
+                XClassHint ch; if (!XGetClassHint(d, kids[i], &ch)) continue;
+                int hit = ch.res_class && !strcmp(ch.res_class, argv[2]);
+                XFree(ch.res_name); XFree(ch.res_class); if (!hit) continue;
+                char **v; int c;
+                if (XGetCommand(d, kids[i], &v, &c)) { for (int j = 0; j < c; j++) printf("%s%s", j ? "|" : "", v[j]); XFreeStringList(v); }
+                putchar('\n'); rc = 0;
+            }
+        if (kids) XFree(kids);
     } else rc = 2;
     XCloseDisplay(d); return rc;
 }

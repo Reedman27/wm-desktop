@@ -61,6 +61,18 @@ const WMApp *wmapps_match_window(const WMAppRegistry *r, const char *instance, c
 /* basename of the program Exec starts ("" if none). */
 const char *wmapps_bin(const WMApp *a, char *buf, size_t n);
 
+/* ---- process identity (who owns a window's _NET_WM_PID) ----
+ * A Flatpak window reports its PID as seen inside the sandbox (often 2), so the PID alone names the
+ * wrong process. These read /proc (or a fake tree for tests, 'proc' = its path). */
+
+/* Flatpak app ID from the text of /proc/PID/cgroup (systemd scope "app-flatpak-<ID>-<n>.scope").
+ * 1 and the ID in 'out' if found, else 0. */
+int wmapps_flatpak_from_cgroup(const char *cgroup, char *out, size_t n);
+/* Owners of 'pid': *native = 1 when a process with that PID exists in our own PID namespace and
+ * belongs to 'uid'; ids[] gets the (distinct) Flatpak app IDs that run a sandboxed process whose
+ * innermost PID is 'pid'. Returns how many IDs were stored (at most 'max'). */
+size_t wmapps_pid_owners(const char *proc, long pid, unsigned uid, int *native, char (*ids)[128], size_t max);
+
 /* ---- commands (no shell) ---- */
 
 /* Split an Exec-style string into arguments (double quotes with backslash escapes,

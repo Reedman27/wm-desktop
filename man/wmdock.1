@@ -3,9 +3,29 @@
 wmdock \- helpers that connect Window Maker's Dock to desktop applications
 .SH SYNOPSIS
 .B wmdock
-list | watch | state \fIID\fR... | attrs [\-\-always] | apply\-icons [\-\-dry\-run] [\-\-always]
+list | watch | state \fIID\fR... | attrs [\-\-always] | apply\-icons [\-\-dry\-run] [\-\-always] | adopt [\-\-once] [\-\-dry\-run]
 .SH DESCRIPTION
 \fBlist\fR matches running windows to desktop entries, \fBwatch\fR follows them, \fBstate\fR prints whether given
 applications are running, \fBattrs\fR prints a window-attributes list that gives docked applications their proper icons,
 and \fBapply\-icons\fR merges that list into Window Maker's WMWindowAttributes (backing the file up first). Existing
 choices of yours are kept unless \fB\-\-always\fR is given. Requires an X display.
+.PP
+\fBadopt\fR makes windows dockable that Window Maker cannot launch on its own. Window Maker docks an app with the
+command in the window's WM_COMMAND, or else the command line of the process named by _NET_WM_PID. Flatpak windows
+(and many Electron and GTK 4 ones) set no WM_COMMAND, and a Flatpak window's _NET_WM_PID is its PID inside the
+sandbox, so Window Maker finds no command or the wrong one. For every window without WM_COMMAND, \fBadopt\fR finds
+the app behind it: a sandbox PID is resolved through /proc (the NSpid line and the app-flatpak-\fIID\fR cgroup
+scope), the desktop entry is found by Flatpak ID or window class, and an unknown native window gets the command line
+of its process. It then sets WM_COMMAND (the desktop entry's Exec, or \fBflatpak run\fR \fIID\fR) on the window
+and its group leader. A window that brings no icon of its own also gets an icon entry for its exact
+\fIinstance\fR.\fIClass\fR in WMWindowAttributes (backed up before the first change; entries you have are never
+touched). When several sandboxes share the inner PID and the class matches none of them, nothing is guessed.
+\fBadopt\fR keeps running and handles new windows (\fBwm\-autostart install\fR starts it); \fB\-\-once\fR handles
+the current windows and exits, and \fB\-\-dry\-run\fR only prints what would change.
+.SH ENVIRONMENT
+.TP
+.B WMDOCK_ATTRS_FILE
+WMWindowAttributes file to edit instead of the one under \fB$WMAKER_USER_ROOT\fR.
+.TP
+.B WMDOCK_PROC
+Process tree to read instead of /proc (for tests).

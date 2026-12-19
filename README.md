@@ -93,9 +93,20 @@ Every command also takes `--dir D` (an extra data directory to scan first, highe
     wmdock state firefox htop         # Dock entries to paste into ~/GNUstep/Defaults/WMState
     wmdock attrs [--always]           # WMWindowAttributes snippet giving EVERY app an icon (see Icons)
     wmdock apply-icons [--dry-run] [--always]   # merge those entries into WMWindowAttributes for you
+    wmdock adopt [--once] [--dry-run] # make Flatpak and other "unlaunchable" windows dockable (wm-autostart starts it)
 Window Maker rewrites `WMState` when it exits, so stop it (or edit before login) when pasting. The
 generated `Name = "instance.Class"` is a best guess from `StartupWMClass`/`Exec`; if an icon docks but does
 not match its window, run the app, check `wmdock list`, and correct the name by hand.
+
+**Flatpaks and other windows Window Maker cannot launch.** To dock an app, Window Maker needs the command that
+starts it. It reads the window's `WM_COMMAND`, or else the command line of the process `_NET_WM_PID` names. Flatpak
+windows, and many Electron and GTK 4 ones, set no `WM_COMMAND`, and a Flatpak window reports its PID inside the
+sandbox (often 2), so there is nothing to dock, or the wrong program. `wmdock adopt` fixes each such window as it
+opens. It finds the app (a sandbox PID is traced back through `/proc`, then matched by Flatpak ID or window class)
+and sets `WM_COMMAND` to the desktop entry's command, or `flatpak run <id>`. If the window has no icon of its own,
+it also adds an `Icon` entry for its exact `instance.Class` to `WMWindowAttributes`. It backs the file up before the
+first change, never touches entries you already have, and doesn't guess when it can't tell which app a window
+belongs to. `wm-autostart install` starts it with Window Maker; `wmdock adopt --once --dry-run` shows what it would do.
 
 **Icons.** Window Maker takes an app's own icon (from the window itself) first and only falls back to the
 `Icon` that `attrs` assigns; `--always` adds `AlwaysUserIcon = Yes` so the assigned one is used even then
@@ -280,7 +291,7 @@ Window Maker menu, not pixel-identical to one.
 Run it first when something does not look like your theme.
 
 ### Autostart
-    wm-autostart install [--no-menu] [--no-notify] [--no-mediakeys] [--no-wallpaper] [--dry-run]    # start wmmenud, wmnotify, wmmediakeys; wmwallpaper restore
+    wm-autostart install [--no-menu] [--no-notify] [--no-mediakeys] [--no-adopt] [--no-wallpaper] [--dry-run]    # start wmmenud, wmnotify, wmmediakeys, wmdock adopt; wmwallpaper restore
     wm-autostart status | remove
 Edits `~/GNUstep/Library/WindowMaker/autostart` (or under `$WMAKER_USER_ROOT`) between marker comments, backs the
 file up first, and leaves every other line alone, so your own entries (dockapps, wmvol, pipewire) stay as they are.
@@ -352,7 +363,7 @@ Everything else consumes this; nothing else scans application directories.
 - SVG icons are cached by path, device, modification time (to the nanosecond) and size, so editing an SVG always renders it again.
 
 ## Verification status (honest)
-- `make check` passes, also under `make sanitize` (ASan + UBSan): 93 WMApps, 41 WMIcons, 83 WMTheme and 57 file-operation unit checks (the last suite runs twice, once with `renameat2` and once with the fallback), shell suites (including `wmdock apply-icons` on a scratch `WMAKER_USER_ROOT`), dock window matching against a fake EWMH window manager, GUI tests, the `wmmediakeys` suite, 47 WMWorkshop and 239 WMPal unit checks, and the `wmwallpaper`/`wmpalette` suite.
+- `make check` passes, also under `make sanitize` (ASan + UBSan): 112 WMApps, 41 WMIcons, 83 WMTheme and 57 file-operation unit checks (the last suite runs twice, once with `renameat2` and once with the fallback), shell suites (including `wmdock apply-icons` on a scratch `WMAKER_USER_ROOT`), dock window matching and `wmdock adopt` (commands, icons, Flatpak sandbox PIDs on a fake `/proc`) against a fake EWMH window manager, GUI tests, the `wmmediakeys` suite, 47 WMWorkshop and 239 WMPal unit checks, and the `wmwallpaper`/`wmpalette` suite.
 - **GUI tests** (`tests/run_gui.sh`) run `wmnotify` and `wmfiles` under Xvfb with a private D-Bus session bus (no window manager), send real notifications through `gdbus`, and read pixels back with `tests/xprobe.c` to prove the title bar, body, selection and text are drawn in the colours of a fixture theme file and that changing the file changes the next draw. They also cover gradient rendering, live restyling, replace-id, duplicate suppression, close, expiry, critical urgency, click-to-dismiss, the single-instance guard, `wmfiles` double-click opening and its trash/new folder/rename/copy/cut/paste keys. They SKIP when Xvfb, dbus-daemon, gdbus or a built `wmnotify` is missing.
 - **wmmediakeys tests** (`tests/run_mediakeys.sh`) replace `wpctl`, `pactl`, `playerctl`, `mpc`, `brightnessctl` and `/sys/class/backlight`
   with fakes, then check every action (steps, the volume cap, unmute on volume-up, never-black brightness, backend fallback,
