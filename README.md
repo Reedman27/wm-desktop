@@ -112,7 +112,8 @@ belongs to. `wm-autostart install` starts it with Window Maker; `wmdock adopt --
 `Icon` that `attrs` assigns; `--always` adds `AlwaysUserIcon = Yes` so the assigned one is used even then
 (consistent look). Paste the output into the `WMWindowAttributes` file (`~/GNUstep/Defaults/WMWindowAttributes`),
 or let `wmdock apply-icons` do it: it writes a `WMWindowAttributes.bak-<time>` backup first, never touches or
-replaces entries you already have, refuses a file it cannot parse, and a second run changes nothing. Try
+replaces entries you already have (spelled with any capitals: Window Maker treats `thunar.Thunar` and
+`Thunar.Thunar` as the same entry, so adding the other spelling would silently replace yours), refuses a file it cannot parse, and a second run changes nothing. Try
 `--dry-run` first. (The file location follows `$WMAKER_USER_ROOT` like Window Maker itself.) Restart Window Maker afterwards.
 `wmapps icons` shows what every app gets:
 

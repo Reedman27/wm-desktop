@@ -19,7 +19,8 @@ scope), the desktop entry is found by Flatpak ID or window class, and an unknown
 of its process. It then sets WM_COMMAND (the desktop entry's Exec, or \fBflatpak run\fR \fIID\fR) on the window
 and its group leader. A window that brings no icon of its own also gets an icon entry for its exact
 \fIinstance\fR.\fIClass\fR in WMWindowAttributes (backed up before the first change; entries you have are never
-touched). When several sandboxes share the inner PID and the class matches none of them, nothing is guessed.
+touched; Window Maker compares entry names without regard to case, so an entry spelled with other capitals
+counts as yours too). When several sandboxes share the inner PID and the class matches none of them, nothing is guessed.
 \fBadopt\fR keeps running and handles new windows (\fBwm\-autostart install\fR starts it); \fB\-\-once\fR handles
 the current windows and exits, and \fB\-\-dry\-run\fR only prints what would change.
 .SH ENVIRONMENT

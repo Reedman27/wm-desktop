@@ -98,6 +98,13 @@ ls "$AT".bak-* >/dev/null 2>&1                                        || fail "a
 [ "$(build/xprobe command Boxed)" = "flatpak|run|org.example.Sandboxed" ] || fail "adopt: sandbox PID not resolved to its Flatpak: $(build/xprobe command Boxed)"
 cp "$AT" "$T/adopt-before"; build/wmdock adopt --once >/dev/null 2>&1; cmp -s "$AT" "$T/adopt-before" || fail "adopt: second run changed the attributes"
 build/wmdock adopt --dry-run --once | grep -q . && fail "adopt --dry-run: windows already handled must report nothing"
+mkdir -p "$T/proc/9200"                                                    # an entry for the same name, other case
+build/fakewm boxed2 Boxed2 Boxed2 3000 pid=7 & sleep 0.3
+printf 'Name:\tfake\nUid:\t%s\t0\t0\t0\nNSpid:\t9200\t7\n' "$(id -u)" > "$T/proc/9200/status"
+echo '0::/app.slice/app-flatpak-org.gnome.Calculator-5.scope' > "$T/proc/9200/cgroup"
+printf '{\n  "BOXED2.boxed2" = { Icon = "/mine.png"; };\n}\n' > "$T/adopt-case"
+WMDOCK_ATTRS_FILE="$T/adopt-case" build/wmdock adopt --once >/dev/null 2>&1
+[ "$(grep -ci 'boxed2\.boxed2' "$T/adopt-case")" -eq 1 ]             || fail "adopt: added a case-only duplicate entry: $(cat "$T/adopt-case")"
 build/wmdock adopt > "$T/adopt-live" 2>&1 & APID=$!; PIDS="$PIDS $APID"; sleep 0.5      # live: a window opened later
 build/fakewm gnome-calculator Gnome-calculator Late 1500 & sleep 0.8
 grep -q '^command.*gnome-calculator' "$T/adopt-live"                 || fail "adopt (live): new window not handled: $(cat "$T/adopt-live")"

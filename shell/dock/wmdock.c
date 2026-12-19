@@ -147,8 +147,25 @@ static int attrs_write(const char *path, const char *old, const char *tail, cons
     return 0;
 }
 
-/* Merge an Icon entry for every app into WMWindowAttributes. Existing entries are never touched or
- * replaced; the old file is copied to WMWindowAttributes.bak-<time> first. Returns 0 on success.
+/* Is there already an entry named 'key' (quoted or bare) in the attributes text? Window Maker compares
+ * entry names without regard to case: "thunar.Thunar" and "Thunar.Thunar" are one entry to it, and a
+ * second spelling silently replaces the first. So any entry whose name differs only in case counts. */
+static int key_present(const char *text, const char *key) {
+    size_t kl = strlen(key);
+    if (!text || !kl) return 0;
+    for (const char *p = text; *p; p++) {
+        if (strncasecmp(p, key, kl)) continue;
+        const char *b = p, *e = p + kl;
+        if (b > text && b[-1] == '"' && *e == '"') { b--; e++; }
+        else if (b > text && !isspace((unsigned char)b[-1]) && b[-1] != '{' && b[-1] != ';') continue;
+        while (isspace((unsigned char)*e)) e++;
+        if (*e == '=' && (b == text || isspace((unsigned char)b[-1]) || b[-1] == '{' || b[-1] == ';')) return 1;
+    }
+    return 0;
+}
+
+/* Merge an Icon entry for every app into WMWindowAttributes. Existing entries (whatever their case) are
+ * never touched or replaced; the old file is copied to WMWindowAttributes.bak-<time> first. Returns 0 on success.
  * (Design and file-safety checks adapted from the user's parallel implementation.) */
 static int apply_icons(const WMAppRegistry *r, int dry, int always) {
     char path[4096];
@@ -158,10 +175,10 @@ static int apply_icons(const WMAppRegistry *r, int dry, int always) {
     char *ent = NULL; size_t entlen = 0; FILE *m = open_memstream(&ent, &entlen);
     int added = 0, kept = 0, noicon = 0;
     for (size_t i = 0; i < r->count; i++) {
-        const WMApp *a = &r->apps[i]; char name[600], quoted[620], icon[4096];
-        app_key(a, name, sizeof name); snprintf(quoted, sizeof quoted, "\"%s\"", name);
+        const WMApp *a = &r->apps[i]; char name[600], icon[4096];
+        app_key(a, name, sizeof name);
         fflush(m);
-        if ((old && strstr(old, quoted)) || (ent && strstr(ent, quoted))) { kept++; continue; }
+        if (key_present(old, name) || key_present(ent, name)) { kept++; continue; }   /* any spelling of it, any case */
         if (wmicons_for_app(a, icon_size(), icon, sizeof icon, NULL) == WMICON_NONE) { noicon++; continue; }
         fputs("  ", m); pqf(m, name); fputs(" = { Icon = ", m); pqf(m, icon); fputs(always ? "; AlwaysUserIcon = Yes; };\n" : "; };\n", m); added++;
     }
@@ -296,19 +313,6 @@ static void set_command(Window w, char **argv) {
 }
 
 static int attrs_backed_up;     /* one backup per run, not one per window */
-
-/* Is there already an entry named 'key' (quoted or bare) in the attributes text? */
-static int key_present(const char *text, const char *key) {
-    size_t kl = strlen(key);
-    for (const char *p = text; p && (p = strstr(p, key)); p += kl) {
-        const char *b = p, *e = p + kl;
-        if (b > text && b[-1] == '"' && *e == '"') { b--; e++; }
-        else if (b > text && !isspace((unsigned char)b[-1]) && b[-1] != '{' && b[-1] != ';') continue;
-        while (isspace((unsigned char)*e)) e++;
-        if (*e == '=' && (b == text || isspace((unsigned char)b[-1]) || b[-1] == '{' || b[-1] == ';')) return 1;
-    }
-    return 0;
-}
 
 static void add_icon_entry(const char *key, const char *icon, int dry) {
     char path[4096]; if (!attrs_path(path, sizeof path)) return;
