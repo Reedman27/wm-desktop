@@ -529,6 +529,69 @@ const char *wmapps_bin(const WMApp *a, char *buf, size_t n) {
     snprintf(buf, n, "%s", s); return buf;
 }
 
+/* ------------------------------------------------------------- process identity */
+
+int wmapps_flatpak_from_cgroup(const char *cg, char *out, size_t n) {
+    static const char tag[] = "app-flatpak-";
+    for (const char *p = cg ? strstr(cg, tag) : NULL; p; p = strstr(p + 1, tag)) {
+        const char *id = p + sizeof tag - 1, *end = strstr(id, ".scope");
+        if (!end) return 0;
+        const char *dash = end;                       /* strip the trailing "-<number>" instance suffix */
+        while (dash > id && isdigit((unsigned char)dash[-1])) dash--;
+        if (dash == end || dash <= id + 1 || dash[-1] != '-') continue;
+        size_t len = (size_t)(dash - 1 - id);
+        if (len + 1 > n) return 0;
+        memcpy(out, id, len); out[len] = 0; return 1;
+    }
+    return 0;
+}
+
+static char *read_small(const char *path) {
+    FILE *f = fopen(path, "r"); if (!f) return NULL;
+    char *b = malloc(8192); size_t k = b ? fread(b, 1, 8191, f) : 0; fclose(f);
+    if (b) b[k] = 0;
+    return b;
+}
+
+/* "NSpid:" fields of a status file: count, first (our namespace) and last (innermost). */
+static int status_nspid(const char *st, long *first, long *last, long *uid) {
+    const char *u = strstr(st, "\nUid:"); *uid = u ? strtol(u + 5, NULL, 10) : -1;
+    const char *p = strstr(st, "\nNSpid:"); if (!p) return 0;
+    p += 7; int k = 0;
+    for (;;) {
+        char *e; long v = strtol(p, &e, 10); if (e == p) break;
+        if (!k) *first = v;
+        *last = v; k++; p = e;
+        while (*p == ' ' || *p == '\t') p++;
+        if (*p == '\n' || !*p) break;
+    }
+    return k;
+}
+
+size_t wmapps_pid_owners(const char *proc, long pid, unsigned uid, int *native, char (*ids)[128], size_t max) {
+    *native = 0; size_t found = 0; char path[1024];
+    if (pid <= 0) return 0;
+    snprintf(path, sizeof path, "%s/%ld/status", proc, pid);
+    char *st = read_small(path);
+    if (st) { long f = 0, l = 0, u; if (status_nspid(st, &f, &l, &u) == 1 && f == pid && u == (long)uid) *native = 1; free(st); }
+    DIR *d = opendir(proc); if (!d) return 0;
+    for (struct dirent *e; (e = readdir(d));) {
+        if (!isdigit((unsigned char)e->d_name[0])) continue;
+        snprintf(path, sizeof path, "%s/%s/status", proc, e->d_name);
+        if (!(st = read_small(path))) continue;
+        long f = 0, l = 0, u; int k = status_nspid(st, &f, &l, &u); free(st);
+        if (k < 2 || l != pid || u != (long)uid) continue;          /* not sandboxed, or a different inner PID */
+        snprintf(path, sizeof path, "%s/%s/cgroup", proc, e->d_name);
+        char *cg = read_small(path), id[128];
+        int ok = cg && wmapps_flatpak_from_cgroup(cg, id, sizeof id); free(cg);
+        if (!ok) continue;
+        int dup = 0; for (size_t i = 0; i < found; i++) if (!strcmp(ids[i], id)) dup = 1;
+        if (!dup && found < max) snprintf(ids[found++], 128, "%s", id);
+    }
+    closedir(d);
+    return found;
+}
+
 const WMApp *wmapps_match_window(const WMAppRegistry *r, const char *instance, const char *cls) {
     const WMApp *a;
     if (cls && *cls && (a = wmapps_find(r, cls))) return a;

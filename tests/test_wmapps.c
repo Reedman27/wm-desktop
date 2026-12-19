@@ -235,8 +235,48 @@ static void test_watch(void) {
     wmwatch_close(w);
 }
 
+/* Window PID -> owner: a fake /proc with a native process, two Flatpak sandboxes that both have
+ * an inner PID 2, and a root-owned host PID 2 (kthreadd) that must never count as "native". */
+static void test_pid_owners(void) {
+    char id[128];
+    CHECK(wmapps_flatpak_from_cgroup("0::/user.slice/user@1000.service/app.slice/app-flatpak-md.obsidian.Obsidian-1019127843.scope\n", id, sizeof id));
+    CHECK_STR(id, "md.obsidian.Obsidian");
+    CHECK(wmapps_flatpak_from_cgroup("0::/app.slice/app-flatpak-org.foo.App2-7.scope", id, sizeof id)); CHECK_STR(id, "org.foo.App2");
+    CHECK(!wmapps_flatpak_from_cgroup("0::/app.slice/app-com.anthropic.Claude-16092.scope", id, sizeof id));
+    CHECK(!wmapps_flatpak_from_cgroup("0::/app.slice/app-flatpak-broken.scope", id, sizeof id));
+    CHECK(!wmapps_flatpak_from_cgroup("0::/app.slice/app-flatpak-a.b.C-12.scope", id, 4));   /* does not fit: refuse */
+
+    const char *fp = "0::/app.slice/app-flatpak-md.obsidian.Obsidian-11.scope\n", *fq = "0::/app.slice/app-flatpak-org.qbittorrent.qBittorrent-12.scope\n";
+    put("proc/2/status", "Name:\tkthreadd\nUid:\t0\t0\t0\t0\nNSpid:\t2\n");
+    put("proc/2/cgroup", "0::/\n");
+    put("proc/4100/status", "Name:\tobsidian\nUid:\t1000\t1000\t1000\t1000\nNSpid:\t4100\t2\n"); put("proc/4100/cgroup", fp);
+    put("proc/4101/status", "Name:\tobsidian\nUid:\t1000\t1000\t1000\t1000\nNSpid:\t4101\t3\n"); put("proc/4101/cgroup", fp);
+    put("proc/4200/status", "Name:\tbwrap\nUid:\t1000\t1000\t1000\t1000\nNSpid:\t4200\t1\n");    put("proc/4200/cgroup", fq);
+    put("proc/4201/status", "Name:\tqbittorrent\nUid:\t1000\t1000\t1000\t1000\nNSpid:\t4201\t2\n"); put("proc/4201/cgroup", fq);
+    put("proc/4202/status", "Name:\tqbittorrent\nUid:\t1000\t1000\t1000\t1000\nNSpid:\t4202\t2\n"); put("proc/4202/cgroup", fq);
+    put("proc/5000/status", "Name:\tdiscord\nUid:\t1000\t1000\t1000\t1000\nNSpid:\t5000\n");       put("proc/5000/cgroup", "0::/app.slice/app-discord-1.scope\n");
+    put("proc/6000/status", "Name:\tother\nUid:\t1001\t1001\t1001\t1001\nNSpid:\t6000\t3\n");    put("proc/6000/cgroup", fp);
+    put("proc/self/status", "Name:\tnot-a-pid-dir\n");
+    char proc[600], ids[4][128]; int native = -1; snprintf(proc, sizeof proc, "%s/proc", root);
+
+    size_t k = wmapps_pid_owners(proc, 2, 1000, &native, ids, 4);
+    CHECK(k == 2); CHECK(native == 0);                            /* host PID 2 is root's kthreadd */
+    CHECK((!strcmp(ids[0], "md.obsidian.Obsidian") && !strcmp(ids[1], "org.qbittorrent.qBittorrent")) ||
+          (!strcmp(ids[1], "md.obsidian.Obsidian") && !strcmp(ids[0], "org.qbittorrent.qBittorrent")));
+    k = wmapps_pid_owners(proc, 3, 1000, &native, ids, 4);
+    CHECK(k == 1); CHECK_STR(ids[0], "md.obsidian.Obsidian");    /* another user's sandbox with inner PID 3 is ignored */
+    k = wmapps_pid_owners(proc, 5000, 1000, &native, ids, 4);
+    CHECK(k == 0); CHECK(native == 1);
+    k = wmapps_pid_owners(proc, 5000, 1001, &native, ids, 4);
+    CHECK(k == 0); CHECK(native == 0);                            /* not ours */
+    k = wmapps_pid_owners(proc, 2, 1000, &native, ids, 1);
+    CHECK(k == 1);                                                /* 'max' respected */
+    CHECK(wmapps_pid_owners(proc, 0, 1000, &native, ids, 4) == 0);
+    CHECK(wmapps_pid_owners("/nonexistent-proc", 2, 1000, &native, ids, 4) == 0 && native == 0);
+}
+
 int main(void) {
-    test_tokenize(); test_quote(); test_registry(); test_launch(); test_watch();
+    test_tokenize(); test_quote(); test_registry(); test_launch(); test_watch(); test_pid_owners();
     rm_rf(root);
     if (failures) { fprintf(stderr, "%d of %d checks FAILED\n", failures, checks); return 1; }
     printf("all %d WMApps unit checks passed\n", checks);

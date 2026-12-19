@@ -73,6 +73,35 @@ ok=0; for i in 1 2 3 4 5 6 7 8 9 10; do build/wmdock list | grep -q 'Gnome-calcu
 sleep 2
 grep -q '^open.*org.gnome.Calculator' "$T/watch"  || fail "dock watch: open event"
 grep -q '^close.*org.gnome.Calculator' "$T/watch" || fail "dock watch: close event"
+# wmdock adopt: windows Window Maker cannot launch get a command, iconless ones an icon entry
+AT="$T/adopt-attrs"; export WMDOCK_ATTRS_FILE="$AT" WMDOCK_PROC="$T/proc";   # fake /proc: the real one has real sandboxes
+printf '{\n  "mine.Mine" = { Icon = "/my/own.png"; };\n}\n' > "$AT"
+build/fakewm gnome-calculator Gnome-calculator Calc 9000 & sleep 0.3                      # known app, no command, no icon
+build/fakewm keep Keep Keep 9000 cmd=keep-me & sleep 0.3                                 # already has a command
+build/fakewm htop Htop Htop 9000 icon & sleep 0.3                                         # app with its own icon
+build/fakewm stray Stray Stray 9000 pid & SPID=$!; sleep 0.3                             # unknown app, native PID
+mkdir -p "$T/proc/$SPID"; printf 'Name:\tstray\nUid:\t%s\t0\t0\t0\nNSpid:\t%s\n' "$(id -u)" "$SPID" > "$T/proc/$SPID/status"
+printf 'stray-bin\0--flag\0' > "$T/proc/$SPID/cmdline"; echo '0::/app.slice/app-stray-1.scope' > "$T/proc/$SPID/cgroup"
+build/fakewm ghost Ghost Ghost 9000 & sleep 0.3                                           # unknown, nothing to go on
+mkdir -p "$T/proc/9100"; printf 'Name:\tfake\nUid:\t%s\t0\t0\t0\nNSpid:\t9100\t2\n' "$(id -u)" > "$T/proc/9100/status"
+echo '0::/app.slice/app-flatpak-org.example.Sandboxed-77.scope' > "$T/proc/9100/cgroup"
+build/fakewm boxed Boxed Boxed 9000 pid=2 & sleep 0.3                                     # Flatpak: sandbox PID 2
+build/wmdock adopt --once > "$T/adopt.out" 2>&1 || fail "adopt --once failed: $(cat "$T/adopt.out")"
+[ "$(build/xprobe command Gnome-calculator)" = "gnome-calculator" ]   || fail "adopt: known app command: $(build/xprobe command Gnome-calculator)"
+[ "$(build/xprobe command Keep)" = "keep-me" ]                        || fail "adopt: replaced a window's own WM_COMMAND"
+[ "$(build/xprobe command Stray)" = 'stray-bin|--flag' ]           || fail "adopt: native window should get its /proc cmdline: $(build/xprobe command Stray)"
+[ -z "$(build/xprobe command Ghost)" ]                                || fail "adopt: guessed a command for an unidentifiable window"
+grep -q '"gnome-calculator.Gnome-calculator" = { Icon = ".*org.gnome.Calculator.png"; };' "$AT" || fail "adopt: no icon entry for the iconless known app"
+grep -q 'htop.Htop' "$AT"                                             && fail "adopt: added an icon for a window that has its own"
+grep -q '"mine.Mine" = { Icon = "/my/own.png"; };' "$AT"              || fail "adopt: lost an existing entry"
+ls "$AT".bak-* >/dev/null 2>&1                                        || fail "adopt: no backup before the first change"
+[ "$(build/xprobe command Boxed)" = "flatpak|run|org.example.Sandboxed" ] || fail "adopt: sandbox PID not resolved to its Flatpak: $(build/xprobe command Boxed)"
+cp "$AT" "$T/adopt-before"; build/wmdock adopt --once >/dev/null 2>&1; cmp -s "$AT" "$T/adopt-before" || fail "adopt: second run changed the attributes"
+build/wmdock adopt --dry-run --once | grep -q . && fail "adopt --dry-run: windows already handled must report nothing"
+build/wmdock adopt > "$T/adopt-live" 2>&1 & APID=$!; PIDS="$PIDS $APID"; sleep 0.5      # live: a window opened later
+build/fakewm gnome-calculator Gnome-calculator Late 1500 & sleep 0.8
+grep -q '^command.*gnome-calculator' "$T/adopt-live"                 || fail "adopt (live): new window not handled: $(cat "$T/adopt-live")"
+kill "$APID" 2>/dev/null; wait "$APID" 2>/dev/null; unset WMDOCK_ATTRS_FILE WMDOCK_PROC
 # wmtheme show: reports what the theme layer resolved
 WT=$(WMAKER_USER_ROOT="$T/wtgs" WMTHEME_GLOBAL=/nonexistent build/wmtheme show); echo "$WT" | grep -q "built-in defaults" || fail "wmtheme show without a theme file"
 mkdir -p "$T/wtgs/Defaults"; printf '{ MenuTextBack = (dgradient, "#112233", "#445566"); MenuTitleColor = "#abcdef"; }\n' > "$T/wtgs/Defaults/WindowMaker"
