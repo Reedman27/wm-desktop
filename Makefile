@@ -126,6 +126,9 @@ build/test_workshop: tests/test_workshop.c $(WORKSHOP) $(HDRS)
 build/test_palette: tests/test_palette.c $(PAL) $(HDRS)
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ tests/test_palette.c $(PAL) -lm
+build/test_wmconfig: tests/test_wmconfig.c $(CONF) core/configuration/wmconfig.h
+	@mkdir -p build
+	$(CC) $(CFLAGS) -Icore/configuration $(LDFLAGS) -o $@ tests/test_wmconfig.c $(CONF)
 build/test_fileops: tests/test_fileops.c $(FILEOPS) core/files/wmfileops.h
 	@mkdir -p build
 	$(CC) $(CFLAGS) -D_GNU_SOURCE $(LDFLAGS) -o $@ tests/test_fileops.c $(FILEOPS)
@@ -162,7 +165,7 @@ install: all
 	    install -m 644 data/icons/hicolor/$$d/apps/$$a.* $(DESTDIR)$(PREFIX)/share/icons/hicolor/$$d/apps/; done; done
 	$(if $(wildcard man/*.1),install -d $(DESTDIR)$(PREFIX)/share/man/man1 && install -m 644 man/*.1 $(DESTDIR)$(PREFIX)/share/man/man1/)
 
-check: $(BINS) build/fakewm build/xprobe build/test_wmapps build/test_wmicons build/test_wmtheme build/test_fileops build/test_fileops_fallback build/test_workshop build/test_palette
+check: $(BINS) build/fakewm build/xprobe build/test_wmapps build/test_wmicons build/test_wmtheme build/test_fileops build/test_fileops_fallback build/test_workshop build/test_palette build/test_wmconfig
 	build/test_wmapps
 	build/test_wmicons
 	build/test_wmtheme
@@ -170,6 +173,7 @@ check: $(BINS) build/fakewm build/xprobe build/test_wmapps build/test_wmicons bu
 	build/test_fileops_fallback
 	build/test_workshop
 	build/test_palette
+	build/test_wmconfig
 	sh tests/run.sh
 	sh tests/run_x.sh
 	sh tests/run_gui.sh

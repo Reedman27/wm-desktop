@@ -43,14 +43,15 @@ int wmconfig_set(const char *key, const char *value) {
     for (char *s = p + 1; *s; s++) if (*s == '/') { *s = 0; mkdir(p, 0755); *s = '/'; }
     snprintf(tmp, sizeof tmp, "%s.tmp.%d", p, (int)getpid());
     FILE *in = fopen(p, "r"), *out = fopen(tmp, "w"); if (!out) { if (in) fclose(in); return -1; }
-    int done = 0;
+    int done = 0, open_line = 0;                          /* open_line: the last line copied had no newline */
     while (in && fgets(line, sizeof line, in)) {
         char copy[2048]; snprintf(copy, sizeof copy, "%s", line); char *k, *v;
         if (split(copy, &k, &v) && !strcmp(k, key)) { if (!done) fprintf(out, "%s = %s\n", key, value); done = 1; }
-        else fputs(line, out);
+        else { fputs(line, out); open_line = !strchr(line, '\n'); }
     }
-    if (!done) fprintf(out, "%s = %s\n", key, value);
+    if (!done) fprintf(out, "%s%s = %s\n", open_line ? "\n" : "", key, value);
     if (in) fclose(in);
-    if (fclose(out) || rename(tmp, p)) { unlink(tmp); return -1; }
+    int bad = ferror(out);                                /* a full disk must not replace the old settings */
+    if (fclose(out) || bad || rename(tmp, p)) { unlink(tmp); return -1; }
     return 0;
 }
