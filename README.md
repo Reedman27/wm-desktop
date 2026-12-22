@@ -389,7 +389,7 @@ Everything else consumes this; nothing else scans application directories.
 ## Development & AI Assistance
 
 wm-desktop was developed with substantial assistance from Anthropic's Claude AI
-models, Claude Opus and Claude Sonnet 5.5.
+models, Claude Opus (including Opus 5.6) and Claude Sonnet 5.5.
 
 These models assisted with software architecture, implementation, debugging,
 code reviews, testing, documentation, and ongoing development.
